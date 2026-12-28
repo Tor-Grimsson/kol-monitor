@@ -102,5 +102,5 @@ export function useCanvasLoop(canvasRef, drawFn, enabledRef) {
       drawCallbacks.delete(cb)
       if (drawCallbacks.size === 0) stopLoop()
     }
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- as it stood before plan 24: enabledRef not listed
 }

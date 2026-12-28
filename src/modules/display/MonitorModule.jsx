@@ -1,56 +1,39 @@
 // MonitorModule — Canvas2D display for any signal type
 // 12HP, two channels (A/B), pass-through outputs, pen input for style
+// The face is KOL's `ModuleMonitor` (kol-hardware; kol-ds-ui plan-2026-12-09-fxr-forks-home 4.4); the engine, state and
+// wiring are this repo's.
 
+import Face from '../../field/Face.jsx'
 import { useRef, useState } from 'react'
 import { useCanvasLoop } from '../../hooks/useCanvasLoop'
 import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import FlipToggle from '../parametric/FlipToggle'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
 import { drawSignal } from './drawSignal'
+import JackSocket from '../utility/JackSocket'
+import { ModuleMonitor } from '@kolkrabbi/kol-hardware'
 
 const BUF_LEN = 128
 
-function MonitorPanel({ canvasRef, overlay, onOverlayChange, enabled, onToggle, id, aConnected, inputARef, bConnected, inputBRef, penConnected, penRef, outARef, outBRef }) {
+function MonitorPanel({ enabled, onToggle, ...face }) {
   return (
     <Module label="Mon" enabled={enabled} onToggle={onToggle}>
-      <div style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        gap: 4,
-      }}>
-
-        <canvas
-          data-monitor-canvas
-          ref={canvasRef}
-          width={160}
-          height={100}
-          style={{
-            flex: 1,
-            width: '100%',
-            borderRadius: 2,
-            border: '1px solid var(--kol-fg-08)',
-          }}
-        />
-
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
-          <LabeledJack type="in" port="a" moduleId={id} active={aConnected} signalRef={inputARef} label="a" />
-          <LabeledJack type="in" port="b" moduleId={id} active={bConnected} signalRef={inputBRef} label="b" />
-          <LabeledJack type="in" port="pen" moduleId={id} active={penConnected} signalRef={penRef} label="pen" />
-          <FlipToggle value={overlay} onChange={onOverlayChange} labelA="ovr" labelB="spl" />
-          <LabeledJack type="out" port="a" moduleId={id} signalRef={outARef} label="a" />
-          <LabeledJack type="out" port="b" moduleId={id} signalRef={outBRef} label="b" />
-        </div>
-      </div>
+      <Face type="monitor" hardware={ModuleMonitor} jack={JackSocket} {...face} />
     </Module>
   )
 }
 
-export default function MonitorModule({ id = 'mon1', init, preview }) {
-  if (preview) return <MonitorPanel canvasRef={{ current: null }} overlay={false} onOverlayChange={() => {}} enabled={false} onToggle={() => {}} id={id} aConnected={false} inputARef={{ current: null }} bConnected={false} inputBRef={{ current: null }} penConnected={false} penRef={{ current: null }} outARef={{ current: null }} outBRef={{ current: null }} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function MonitorModule(props) {
+  return props.preview ? <MonitorModulePreview {...props} /> : <MonitorModuleLive {...props} />
+}
+
+function MonitorModulePreview({ id = 'mon1' }) {
+  return <MonitorPanel canvasRef={{ current: null }} overlay={false} onOverlayChange={() => {}} enabled={false} onToggle={() => {}} id={id} aConnected={false} inputARef={{ current: null }} bConnected={false} inputBRef={{ current: null }} penConnected={false} penRef={{ current: null }} outARef={{ current: null }} outBRef={{ current: null }} />
+}
+
+function MonitorModuleLive({ id = 'mon1', init }) {
 
   const canvasRef = useRef(null)
   const inputARef = useRef(null)
@@ -83,8 +66,8 @@ export default function MonitorModule({ id = 'mon1', init, preview }) {
     id,
     stateRef: saveStateRef,
     inputs: {
-      a: { type: 'any' },
-      b: { type: 'any' },
+      a: { type: 'any', raster: true },
+      b: { type: 'any', raster: true },
       pen: { type: 'pen' },
     },
     outputs: {

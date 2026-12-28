@@ -4,6 +4,7 @@
 
 import { useRef, useEffect, useCallback } from 'react'
 import { runAllCanvasDraws, setExternalDriverActive } from './useCanvasLoop'
+import { setClock } from '../raster/engine/engine.js'
 
 // Dev-only: a connection naming a port the module doesn't declare is silently
 // dropped by the graceful-degradation branch below — which is how 17 presets
@@ -24,8 +25,13 @@ function buildGraph(modulesMap, connections) {
   // Connection index: toModuleId → [connections targeting it]
   const connIndex = new Map()
 
+  // which of a module's outs have a cable on them: a module may skip drawing an out nobody reads (plan 23, 3.3)
+  for (const mod of modulesMap.values()) mod.outWired = null
+
   for (const conn of connections) {
     if (!modulesMap.has(conn.fromModuleId) || !modulesMap.has(conn.toModuleId)) continue
+    const from = modulesMap.get(conn.fromModuleId)
+    ;(from.outWired ??= new Set()).add(conn.fromPort)
     adjacency.get(conn.fromModuleId).push(conn.toModuleId)
     inDegree.set(conn.toModuleId, (inDegree.get(conn.toModuleId) || 0) + 1)
 
@@ -124,6 +130,8 @@ export function useRenderLoop(modulesRef, connectionsRef, power = true, timingRe
     outputsRef.current = currentBuf
     prevOutputsRef.current = prevBuf
 
+    setClock(t)
+
     let enabledCount = 0
     for (const id of sorted) {
       const mod = modules.get(id)
@@ -148,7 +156,11 @@ export function useRenderLoop(modulesRef, connectionsRef, power = true, timingRe
           : currentBuf.get(conn.fromModuleId)
 
         if (source && conn.toPort in inputs) {
-          inputs[conn.toPort] = source[conn.fromPort] || null
+          const value = source[conn.fromPort] || null
+          // a picture reaches only an input that takes one, and a picture input takes nothing else (plan 23, 1.4)
+          const decl = mod.inputs[conn.toPort]
+          const isRaster = value !== null && value.type === 'raster'
+          inputs[conn.toPort] = isRaster ? (decl.type === 'raster' || decl.raster ? value : null) : (decl.type === 'raster' ? null : value)
           if (_warnedPorts && !(conn.fromPort in source)) {
             warnOnce(`${conn.fromModuleId}.${conn.fromPort}>`, `unknown fromPort "${conn.fromPort}" on ${conn.fromModuleId} (→ ${id}.${conn.toPort})`)
           }
@@ -212,7 +224,7 @@ export function useRenderLoop(modulesRef, connectionsRef, power = true, timingRe
     runAllCanvasDraws()
 
     rafRef.current = requestAnimationFrame(tick)
-  }, [modulesRef, connectionsRef])
+  }, [modulesRef, connectionsRef]) // eslint-disable-line react-hooks/exhaustive-deps -- as it stood before plan 24: processFrame, timingRef not listed
 
   useEffect(() => {
     // Take over canvas drawing — useCanvasLoop's fallback rAF goes idle while we drive.
@@ -223,6 +235,9 @@ export function useRenderLoop(modulesRef, connectionsRef, power = true, timingRe
       setExternalDriverActive(false)
     }
   }, [tick])
+
+  // Dev only: the checks in scripts/ read the loop through this (plan 23, 2.4)
+  if (import.meta.env.DEV && typeof window !== 'undefined') window.__loop = { modulesRef, connectionsRef, outputsRef, draw: runAllCanvasDraws, get control() { return controlRef.current } }
 
   // Render loop control for offline recording
   const controlRef = useRef({

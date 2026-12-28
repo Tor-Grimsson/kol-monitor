@@ -3,18 +3,19 @@
 // No chrome of its own: the module panels sit straight on the picture. Mounting
 // them is what registers them with the render loop, so hiding fades the group
 // out rather than unmounting it — unmounting would stop the patch and resize
-// every canvas inside.
+// every canvas inside. `children` is what stands last in the row: Stage CV, when it is docked.
 
-import { Icon } from '@kolkrabbi/kol-icons'
+import { IconLoader } from '@kolkrabbi/kol-icons'
 import { ModuleInitContext } from '../hooks/useModuleEnabled'
 import { MODULE_DEFS } from '../modules/registry'
 import { hpToPx, ROW_HEIGHT } from '../modules/utility/eurorack'
 import { Tooltip } from '@kolkrabbi/kol-component/utilities/Popover'
 
-export default function StageDock({ rows, open, onGrab }) {
+export default function StageDock({ rows, open, onGrab, scale = 1, children }) {
   return (
     <div
       className={`relative transition-opacity duration-200 ${open ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+      style={{ zoom: scale }}
     >
       {/* THE GRIP, top centre. The dock cannot drag from its body: a module is
           jacks and knobs edge to edge, and a free-moving panel means no
@@ -25,7 +26,7 @@ export default function StageDock({ rows, open, onGrab }) {
           className="absolute z-10 flex items-center justify-center cursor-grab rounded bg-oq-16 text-oq-48 hover:text-oq-96"
           style={{ top: 14, left: 'calc(52% + 120px)', transform: 'translateX(-50%)', width: 34, height: 14 }}
         >
-          <Icon name="drag-handle" size={12} />
+          <IconLoader name="drag-handle" size={12} />
         </div>
       </Tooltip>
 
@@ -51,6 +52,7 @@ export default function StageDock({ rows, open, onGrab }) {
             )
           })
         )}
+        {children}
       </div>
     </div>
   )

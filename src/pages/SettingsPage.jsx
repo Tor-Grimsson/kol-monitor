@@ -4,14 +4,25 @@
  * every rail, drawn from `shortcuts`, `APP.about` and `APP.links` — the last two live here as data. The old page
  * (`SettingsContent` / `AboutContent` as JSX) is in `_tmp/2026-10-24-settings-typed-rows/`.
  */
-import { useHoverFlip, setHoverFlip } from '../hooks/useHoverFlip'
+
+import { useSyncExternalStore } from 'react'
+import { SIZES, getSize, onSize, setSize } from '../raster/size.js'
+import { MODULE_DEFS, CATEGORIES } from '../modules/registry.js'
 
 /* a hook, not a constant: the Hub's rail takes TYPED rows only (no `render`), so a live switch is its `on` + `onChange` */
 export const useSettings = () => {
-  const hoverFlip = useHoverFlip()
+  const size = useSyncExternalStore(onSize, getSize)
   return {
   sections: [
-    { label: 'Display', note: 'Zoom defaults — coming soon', rows: [{ label: 'Hover flips card', type: 'switch', on: hoverFlip, onChange: () => setHoverFlip(!hoverFlip) }] },
+    { label: 'Display', note: 'Zoom defaults — coming soon' },
+    {
+      label: 'Raster',
+      note: 'The size of every picture on a raster cable. A larger size is sharper and costs more of the graphics card.',
+      rows: [
+        { id: 'raster-size', label: 'Working size', type: 'choice', options: SIZES.map(([w, h]) => ({ value: `${w}x${h}`, label: `${w}×${h}` })), value: size.join('x'),
+          onChange: (v) => { const [w, h] = String(v).split('x').map(Number); setSize(w, h) } },
+      ],
+    },
     { label: 'Performance', note: 'Frame rate cap, render quality — coming soon' },
     {
       label: 'Patches',
@@ -28,10 +39,11 @@ export const useSettings = () => {
   }
 }
 
-/* About as DATA — paragraphs the Hub draws */
+/* About as DATA — paragraphs the Hub draws. The module count and the categories are the registry's own. */
+const MODULE_COUNT = Object.keys(MODULE_DEFS).length
 export const ABOUT = [
-  'Monitor treats math the way eurorack treats voltage — as a universal, scalable medium. Generators compute geometry through trigonometry and parametric equations. A 3D wireframe is 6 trig calls and a rotation matrix. A Lissajous curve is two sine functions. The system draws geometry, not pixels, which is why 50 modules run at 60fps in a browser.',
-  'The modular rack engine at the core of Monitor. 50 modules across 5 categories — control, math, generators, display, utility — connected through virtual patch cables and evaluated in topological order.',
+  `Monitor treats math the way eurorack treats voltage — as a universal, scalable medium. Generators compute geometry through trigonometry and parametric equations. A 3D wireframe is 6 trig calls and a rotation matrix. A Lissajous curve is two sine functions. The system draws geometry, not pixels, which is why ${MODULE_COUNT} modules run at 60fps in a browser.`,
+  `The modular rack engine at the core of Monitor. ${MODULE_COUNT} modules across ${CATEGORIES.length} categories — ${CATEGORIES.join(', ')} — connected through virtual patch cables and evaluated in topological order.`,
 ]
 
 export const LINKS = [

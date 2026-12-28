@@ -13,48 +13,32 @@ import { useModuleBypass } from '../../hooks/useModuleBypass.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import { scalar, readScalar, readCv, points } from '../../hooks/signals'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import Knob from '../parametric/Knob'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
+import { ModuleDelay } from '@kolkrabbi/kol-hardware'
+import { KIT } from './kit'
 
 const BUF_SIZE = 256
 const MAX_DELAY_SECONDS = 2.0  // total ring-buffer window
 const MAX_BASE_DELAY = 1.0     // knob max; actual tap delay = base * (copy + 1), capped at MAX_DELAY_SECONDS
 
-function DelayPanel({ time, mix, copies, fb, enabled, onToggle, bypass, onBypass, onTimeChange, onMixChange, onCopiesChange, onFbChange, id, inConnected, inRef, timeConn, timeInRef, mixConn, mixInRef, copyConn, copyInRef, fbConn, fbInRef, outRef }) {
+function DelayPanel({ enabled, onToggle, bypass, onBypass, ...face }) {
   return (
     <Module label="Delay" enabled={enabled} onToggle={onToggle} bypass={bypass} onBypass={onBypass}>
-      <div style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'center',
-        justifyContent: 'space-between', height: '100%', padding: '4px 0',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, width: '100%', padding: '0 2px' }}>
-          <LabeledJack type="in" port="tCV" moduleId={id} active={timeConn} signalRef={timeInRef} label="cv" size="sm" />
-          <Knob value={time} onChange={onTimeChange} label="time" />
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, width: '100%', padding: '0 2px' }}>
-          <LabeledJack type="in" port="mCV" moduleId={id} active={mixConn} signalRef={mixInRef} label="cv" size="sm" />
-          <Knob value={mix} onChange={onMixChange} label="mix" />
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, width: '100%', padding: '0 2px' }}>
-          <LabeledJack type="in" port="cCV" moduleId={id} active={copyConn} signalRef={copyInRef} label="cv" size="sm" />
-          <Knob value={copies} onChange={onCopiesChange} label="copy" />
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, width: '100%', padding: '0 2px' }}>
-          <LabeledJack type="in" port="fCV" moduleId={id} active={fbConn} signalRef={fbInRef} label="cv" size="sm" />
-          <Knob value={fb} onChange={onFbChange} label="fb" />
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <LabeledJack type="in" port="in" moduleId={id} active={inConnected} signalRef={inRef} label="in" />
-          <LabeledJack type="out" port="out" moduleId={id} signalRef={outRef} label="out" />
-        </div>
-      </div>
+      <ModuleDelay {...face} {...KIT} />
     </Module>
   )
 }
 
-export default function DelayModule({ id = 'dly1', init, preview }) {
-  if (preview) return <DelayPanel time={50} mix={50} copies={30} fb={50} enabled={false} onToggle={() => {}} onTimeChange={() => {}} onMixChange={() => {}} onCopiesChange={() => {}} onFbChange={() => {}} id={id} inConnected={false} inRef={{ current: null }} timeConn={false} timeInRef={{ current: null }} mixConn={false} mixInRef={{ current: null }} copyConn={false} copyInRef={{ current: null }} fbConn={false} fbInRef={{ current: null }} outRef={{ current: null }} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function DelayModule(props) {
+  return props.preview ? <DelayModulePreview {...props} /> : <DelayModuleLive {...props} />
+}
+
+function DelayModulePreview({ id = 'dly1' }) {
+  return <DelayPanel time={50} mix={50} copies={30} fb={50} enabled={false} onToggle={() => {}} onTimeChange={() => {}} onMixChange={() => {}} onCopiesChange={() => {}} onFbChange={() => {}} id={id} inConnected={false} inRef={{ current: null }} timeConn={false} timeInRef={{ current: null }} mixConn={false} mixInRef={{ current: null }} copyConn={false} copyInRef={{ current: null }} fbConn={false} fbInRef={{ current: null }} outRef={{ current: null }} />
+}
+
+function DelayModuleLive({ id = 'dly1', init }) {
 
   const [time, setTime] = useState(init?.time ?? 50)
   const [mix, setMix] = useState(init?.mix ?? 50)
@@ -159,7 +143,7 @@ export default function DelayModule({ id = 'dly1', init, preview }) {
         return null
       }
 
-      // Points: merge copies as trailing echoes
+      // Points: the copies trail, each a group with its own opacity (feedback by copy, times mix), as Reverb's do
       if (input.type === 'points') {
         const allPts = []
         const allEdges = []
@@ -170,20 +154,19 @@ export default function DelayModule({ id = 'dly1', init, preview }) {
           if (input.edges) for (const [a, b] of input.edges) allEdges.push([a + offset, b + offset])
         }
         // Wet: delayed copies
+        const copies = []
         for (let ci = 0; ci < numCopies; ci++) {
           const tapDelay = Math.min(baseDelay * (ci + 1), MAX_DELAY_SECONDS)
           const tap = readAtTime(t - tapDelay)
           if (!tap || tap.type !== 'points') continue
-          const offset = allPts.length
-          for (const pt of tap.value) allPts.push(pt)
-          if (tap.edges) for (const [a, b] of tap.edges) allEdges.push([a + offset, b + offset])
+          copies.push({ pts: tap.value, edges: tap.edges, color: tap.color ?? input.color, opacity: decayTable[ci] * wet })
         }
         const out = points(allPts, allEdges.length > 0 ? allEdges : null)
         out.strokeWidth = input.strokeWidth ?? 1
         if (input.color) out.color = input.color
         // Pass-through upstream groups + signal metadata — Delay doesn't transform geometry,
         // just delays it. Groups (e.g. Magneto's trails) stay visible downstream.
-        if (input.groups) out.groups = input.groups
+        out.groups = input.groups ? [...input.groups, ...copies] : copies
         if (input.bg) out.bg = input.bg
         if (input.aspectLock) out.aspectLock = input.aspectLock
         outRef.current = out

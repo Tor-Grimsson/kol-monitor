@@ -79,5 +79,5 @@ export function useModule({ id, inputs, outputs, process, stateRef, bypass }) {
     }
     registry.register(descriptor)
     return () => registry.unregister(id)
-  }, [id, registry])
+  }, [id, registry]) // eslint-disable-line react-hooks/exhaustive-deps -- as it stood before plan 24: inputs, outputs, stateRef not listed
 }

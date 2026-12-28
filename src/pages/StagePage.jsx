@@ -1,9 +1,10 @@
 // StagePage — one patch, at performance size.
 //
-// The rack shows you an instrument; the stage shows you what it makes. The
-// video is the page: a fixed 100vw × 100vh canvas that everything else floats
-// over. The patch lives in a draggable, scalable dock with no chrome of its
-// own, and the parameters you mark live in a panel that opens from a button.
+// The rack shows you an instrument; the stage shows you what it makes. In KOL's
+// chassis (plan 22, 3.3): the board is the canvas, with the background video
+// under it. The left Rail is where you are, the stages, or with `E` the stage's
+// modules. The right Rail is the stage's settings and marks, or with `P` its
+// patch table. The dock runs it.
 //
 // It is a peer of RackViewport, not a mode of it: same hooks, same render loop,
 // none of the pan / zoom / snap / workbench machinery. `/stage` sits under its
@@ -18,40 +19,48 @@ import { useRack } from '../hooks/useRackContext.jsx'
 import { useRenderLoop } from '../hooks/useRenderLoop'
 import { RenderControlProvider } from '../hooks/useRenderControl'
 import { stages, STAGE_KEYS, cvConnections, STAGE_OUT_ID, STAGE_CV_ID } from '../data/stages'
-import { isSavedId, findSaved, addToLibrary } from '../hooks/useLibraryStore'
+import { MODULE_DEFS } from '../modules/registry'
+import { isSavedId, findSaved, addToLibrary, useOpened } from '../hooks/useLibraryStore'
 import { snapshotPatch } from '../hooks/usePatchFile'
-import Button from '@kolkrabbi/kol-component/atoms/Button'
-import Dropdown from '@kolkrabbi/kol-component/molecules/Dropdown'
-import { LabeledControlSection, SettingsRow, SettingsSwitch } from '@kolkrabbi/kol-component/organisms/SettingsPanel'
-import Rail, { useRailKey } from '@kolkrabbi/kol-component/molecules/Rail'
-import { RailHeader } from '@kolkrabbi/kol-component/organisms/RailKit'
+import { Button, EditorShell, LabeledControl, LabeledControlSection, NavRow, PatchTable, Rail, RailHeader, Switch, useRailKey } from '@kolkrabbi/kol-component'
 import { ThemeToggle } from '@kolkrabbi/kol-framework'
 import StageCanvas from '../stage/StageCanvas.jsx'
 import StageParams, { MarkList } from '../stage/StageParams.jsx'
 import StageDock from '../stage/StageDock.jsx'
-import StageBezel from '../stage/StageBezel.jsx'
+import StageMonitor from '../stage/StageMonitor.jsx'
 import FpsChip from '../components/FpsChip.jsx'
-import Workbench from '../rack/Workbench.jsx'
+import { RailModules } from '../chassis/Rails.jsx'
+import { ToolRail } from '@kolkrabbi/kol-shell'
+import { useRailsOpen } from '../chassis/useRailsOpen.js'
 import { toggleTransport } from '../hooks/transport.js'
-import PatchTableOverlay from '../overlays/PatchTableOverlay.jsx'
 import PatchCableOverlay from '../modules/utility/PatchCableOverlay.jsx'
 import LabeledJack from '../modules/parametric/LabeledJack'
 import { usePanZoom } from '../stage/usePanZoom'
 import { useNarrow } from '../hooks/useNarrow.js'
-import { useFloating } from '../stage/useFloating'
-import { useDotGrid, DOT_GRID_SIZE, DOT_GRID_IMAGE } from '../hooks/useDotGrid.js'
+import { FloatingEdges } from '@kolkrabbi/kol-component'
+import { useBoardFloating } from '../stage/useBoardFloating.js'
+import usePersistedState from '../hooks/usePersistedState'
+import { useDotGrid, setDotGrid, DOT_GRID_SIZE, DOT_GRID_IMAGE } from '../hooks/useDotGrid.js'
+
+/* Stage CV docked in the module row, or floating: remembered per stage, and a saved stage carries its own */
+const dockedKey = (stageKey) => `stage-cv-docked:${stageKey}`
+const readDocked = (stageKey, stage) => {
+  try { const kept = localStorage.getItem(dockedKey(stageKey)); if (kept) return kept === 'true' } catch { /* storage unavailable */ }
+  return stage.cvDocked ?? true
+}
 
 // Keying the view on the stage is what resets the marks: `useState` seeds from
 // the new stage's list on remount, so there is no reset effect to keep honest.
-/* The CRT top-left, the marked faders (the stage cv module) beside it, the patch beneath. These are
+/* The monitor top-left, the marked faders (the stage cv module, when it floats) beside it, the patch beneath. These are
    the LOAD positions — everything moves freely after that. The board's SIZE is
    measured, not declared: the dock's width is whatever the stage's patch adds
-   up to in HP, and the CRT's height falls out of its aspect. */
+   up to in HP, and the monitor's height falls out of its aspect. */
 const AT = {
-  bezel: { x: 0, y: 0 },
+  monitor: { x: 0, y: 0 },
   cv: { x: 940, y: 0 },
   dock: { x: 0, y: 640 },
 }
+
 
 /* a shipped stage by key, or a SAVED one by its library id (plan 16 W7.1) — the same object either way */
 export default function StagePage() {
@@ -63,6 +72,7 @@ export default function StagePage() {
 }
 
 function StageView({ stageKey, stage }) {
+  useOpened(stageKey)
   const navigate = useNavigate()
 
   const registry = useModuleRegistry()
@@ -70,35 +80,33 @@ function StageView({ stageKey, stage }) {
   const routing = usePatchRouting()
   const { connectionsRef } = routing
   const { power, timingRef, allEnabled, toggleAll } = useCasePower()
-  /* The monitor is a headless one-input module: registering it is what lets a
-     cable land on it and what names it in the patch table. It consumes only —
-     the picture is read from whatever is patched in, below. */
+  /* The monitor is a headless module, one jack in and one out: registering it is what lets a
+     cable land on it and what names it in the patch table. The picture is read from
+     whatever is patched in, below, and `out` passes the same signal on. */
   useEffect(() => {
     // registry identity is stable — this registers once per stage view
-    registry.register({ id: STAGE_OUT_ID, inputs: { in: { type: 'any' } }, outputs: {}, process: () => ({}) })
+    registry.register({ id: STAGE_OUT_ID, inputs: { in: { type: 'any', raster: true } }, outputs: { out: { type: 'any' } }, process: (inputs) => ({ out: inputs.in }) })
     return () => registry.unregister(STAGE_OUT_ID)
   }, [registry])
 
   /* what the screen shows = whatever is patched into the monitor's input */
   const monitorCable = routing.connections.find(c => c.toModuleId === STAGE_OUT_ID && c.toPort === 'in')
+  const monitorOut = routing.connections.some(c => c.fromModuleId === STAGE_OUT_ID && c.fromPort === 'out')
   const tap = monitorCable ? { module: monitorCable.fromModuleId, port: monitorCable.fromPort } : null
   const rack = useRack()
 
   const { controlRef } = useRenderLoop(modulesRef, connectionsRef, power, timingRef)
 
   const [dockOpen, setDockOpen] = useState(true)
-  /* two pictures, two switches (user, 2026-09-02): the bezel's power button is the
-     MONITOR's — it lights the CRT and nothing else; the background video has its
-     own button in the bottom row. Neither starts or stops the case. */
-  const [monitorOn, setMonitorOn] = useState(true)
   /* the background video starts OFF (plan 16 W6.3): the stage's ground is the rack's — the page wash and the dot
      grid — and the video, when `V` turns it on, is the picture over it */
   const [bgVideo, setBgVideo] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [showPatchTable, setShowPatchTable] = useState(false)
+  /* `O`: the cables on, off or see-through, as on the rack */
+  const [cableVisibility, setCableVisibility] = useState('on')
+  const nextVis = () => setCableVisibility((v) => (v === 'on' ? 'off' : v === 'off' ? 'trans' : 'on'))
   const [showFps, setShowFps] = useState(false)
-  const [gridOn, setGridOn] = useState(true)
-  /* `B`: everything off the picture but the output — the CRT, the faders and the patch hide */
+  /* `B`: everything off the picture but the output — the monitor, the faders and the patch hide */
   const [outputOnly, setOutputOnly] = useState(false)
 
   /* the module layer is an infinite canvas, like the rack: space + drag pans,
@@ -112,15 +120,28 @@ function StageView({ stageKey, stage }) {
   const { zoom, pan, setZoom, setPan, onPointerDown } = usePanZoom(surfaceRef, initialPan, 1, () => toggleTransport(connectionsRef.current, modulesRef))
   const boardRef = useRef(null)
 
-  /* every object moves on its own — grab its body, no handle (user, 2026-08-28) */
+  /* every object moves on its own: the monitor by its body, the dock by its grip, Stage CV by its name bar */
   /* THE PHONE STAGE (2026-09-02): the video, the dock at a readable zoom, the faders,
-     a Play button. The CRT bezel (900px) and the clock (300px) are desk objects —
+     a Play button. The monitor (900px) and the faders (300px) are desk objects —
      fitting them shrank the whole board to a 0.07 stamp at 390. */
   const narrow = useNarrow()
-  const bezel = useFloating({ ...AT.bezel, scale: 1 })
-  const cv = useFloating({ ...AT.cv, scale: 1 })
-  const dock = useFloating({ ...AT.dock, scale: 1 })
+  /* shut on a phone too, where they stack under the picture: the Stage has its own button for them there */
+  const { left: leftOpen, setLeft: setLeftOpen, right: rightOpen, setRight: setRightOpen } = useRailsOpen(false)
+  /* each resizes from any edge or corner. The monitor and Stage CV take any shape unless the aspect is held; the module
+     row is real modules, so it only grows and shrinks whole */
+  const [keepAspect, setKeepAspect] = usePersistedState('stage-keep-aspect', true)
+  const aspect = keepAspect ? 'locked' : 'free'
+  const monitor = useBoardFloating(AT.monitor, zoom, { width: 900, minHeight: 120, aspect })
+  const cv = useBoardFloating(AT.cv, zoom, { width: 300, minWidth: 60, minHeight: 160, maxWidth: 1200, aspect })
+  const dock = useBoardFloating(AT.dock, zoom, { width: 1600, minWidth: 200, maxWidth: 8000, aspect: 'locked', aspectKey: null })
+  const edgesOf = (f) => !narrow && !outputOnly && <FloatingEdges {...f.edges} />
   const [marks, setMarks] = useState(() => stage.cv || [])
+  const cvValuesRef = useRef({})
+  const [cvDocked, setCvDocked] = useState(() => readDocked(stageKey, stage))
+  const toggleCvDocked = () => {
+    setCvDocked(!cvDocked)
+    try { localStorage.setItem(dockedKey(stageKey), String(!cvDocked)) } catch { /* storage unavailable */ }
+  }
 
   // A stage loads STOPPED. `toggleAll` is the case's own master switch (the
   // rack's `m`), so play arms every module in the patch through the path they
@@ -162,7 +183,7 @@ function StageView({ stageKey, stage }) {
   }, [stage, marks])
 
   /* Fit the board on load. Measured after layout, at zoom 1, off the objects'
-     own boxes — the dock is as wide as the patch's HP and the CRT as tall as its
+     own boxes — the dock is as wide as the patch's HP and the monitor as tall as its
      aspect makes it, so neither is a number this file can know up front.
      Keyed on rack.rows as well as stage: the preset lands its rows on its OWN
      rAF, so a [stage]-only fit measured a half-built board once and never
@@ -172,9 +193,11 @@ function StageView({ stageKey, stage }) {
   useEffect(() => {
     const id = requestAnimationFrame(() => {
       const el = boardRef.current
-      if (!el) return
+      if (!el || !surfaceRef.current) return
+      /* the canvas between the Rails, not the window */
+      const { width: vw, height: vh } = surfaceRef.current.getBoundingClientRect()
       if (narrow) {
-        /* the CRT and the dock (the clock is hidden), fitted to the WIDTH and
+        /* the monitor and the dock (the clock is hidden), fitted to the WIDTH and
            pinned to the top — the height scrolls by pan, the bottom-right cluster
            stays clear (user, 2026-09-02: "where is the monitor, like on desktop") */
         let w = 0
@@ -183,9 +206,9 @@ function StageView({ stageKey, stage }) {
         for (const child of el.children) { if (!(child instanceof HTMLElement)) continue; w = Math.max(w, child.offsetLeft + child.offsetWidth) }
         if (!w) return
         const pad = 12
-        const fit = Math.min(1, (window.innerWidth - pad * 2) / w)
+        const fit = Math.min(1, (vw - pad * 2) / w)
         setZoom(fit)
-        setPan({ x: (window.innerWidth / fit - w) / 2, y: 64 / fit })
+        setPan({ x: (vw / fit - w) / 2, y: 64 / fit })
         return
       }
       let w = 0
@@ -197,24 +220,29 @@ function StageView({ stageKey, stage }) {
       }
       if (!w || !h) return
       const pad = 80
-      const fit = Math.min(1, (window.innerWidth - pad * 2) / w, (window.innerHeight - pad * 2) / h)
+      const fit = Math.min(1, (vw - pad * 2) / w, (vh - pad * 2) / h)
       setZoom(fit)
       setPan({
-        x: (window.innerWidth / fit - w) / 2,
-        y: (window.innerHeight / fit - h) / 2,
+        x: (vw / fit - w) / 2,
+        y: (vh / fit - h) / 2,
       })
     })
     return () => cancelAnimationFrame(id)
   }, [stage, rackRows, narrow, setZoom, setPan])
 
   /* THE STAGE'S KEYS (plan 16 W6.2 + 6.8) — the rack's where they mean the same: `M` all modules, Space the transport
-     (usePanZoom's clean tap), `F` fps, `P` patch table, `E` the bottom Rail; and the stage's own: `H` its settings Rail,
+     (usePanZoom's clean tap), `F` fps, `P` patch table, `E` its modules; and the stage's own: `H` its settings Rail,
      `V` the background video, `G` the dots, `B` output only. `,` is the app's Settings again — the stage's settings are
      `H` (user 2026-10-24: "settings has, and shouldnt change"). */
-  /* H · P · E are the rails' roles' keys (RailRolesOnMonitor 2026-10-25) */
-  useRailKey('page', () => setSettingsOpen(v => !v))
-  useRailKey('patch', () => setShowPatchTable(v => !v))
-  useRailKey('bottom', () => { const r = rackRef.current; r.setEditMode(!r.editMode) })
+  /* H, P and E are the rails' roles' keys (RailRolesOnMonitor 2026-10-25). The patch table takes the settings' place in
+     the right Rail, the modules the stages' in the left; each opens its Rail when it is closed */
+  const toggleSettings = () => { setShowPatchTable(false); setRightOpen(v => showPatchTable || !v) }
+  const togglePatchTable = () => { setShowPatchTable(!(showPatchTable && rightOpen)); setRightOpen(true) }
+  const editing = !!rack.editMode && leftOpen
+  const toggleEdit = () => { rackRef.current.setEditMode(!editing); setLeftOpen(true) }
+  useRailKey('page', toggleSettings)
+  useRailKey('patch', togglePatchTable)
+  useRailKey('bottom', toggleEdit)
   useEffect(() => {
     const onKey = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
@@ -222,8 +250,8 @@ function StageView({ stageKey, stage }) {
       const act = {
         m: () => toggleAllRef.current(),
         f: () => setShowFps(v => !v),
+        o: nextVis,
         v: () => setBgVideo(v => !v),
-        g: () => setGridOn(v => !v),
         b: () => setOutputOnly(v => !v),
       }[e.key.toLowerCase()]
       if (!act) return
@@ -235,100 +263,109 @@ function StageView({ stageKey, stage }) {
   }, [])
 
   /* SAVE THE STAGE (plan 16 W7.1): the patch as the rack saves it, minus the stage's own cables (the faders' and the
-     monitor's — regenerated from `cv` and `tap` on load), plus the stage's fields. The CRT's frame is its cover. */
+     monitor's — regenerated from `cv` and `tap` on load), plus the stage's fields. The monitor's frame is its cover. */
   const saveStage = () => {
     const own = (c) => c.fromModuleId === STAGE_CV_ID || c.toModuleId === STAGE_OUT_ID
     const snap = snapshotPatch(rack, routing.connections.filter(c => !own(c)), modulesRef, `${stage.label} copy`)
-    const data = { ...snap, label: snap.name, trails: stage.trails ?? 0, tap: tap ?? stage.tap, cv: marks }
+    const data = { ...snap, label: snap.name, trails: stage.trails ?? 0, tap: tap ?? stage.tap, cv: marks, cvDocked }
     let thumb
     try { thumb = document.querySelector('[data-stage-screen] canvas')?.toDataURL('image/png') } catch { /* tainted or absent — no cover */ }
     const item = addToLibrary(data, { kind: 'stage', thumb })
     navigate(`/stage/${item.id}`)
   }
 
-  // Delete on the stage's bottom Rail and menu: the module and its cables (plan 16 W1)
+  // Delete on the stage's left Rail and menu: the module and its cables (plan 16 W1)
   const deleteModule = (id) => { routing.removeModuleConnections(id); rack.deleteModule(id) }
+
+  const tools = [
+    { id: 'running', icon: allEnabled ? 'stop' : 'play', label: 'Running', kbd: 'M', lit: allEnabled, onClick: toggleAll },
+    { divider: true },
+    { id: 'edit', icon: 'edit', label: 'Edit mode', kbd: 'E', lit: editing, onClick: toggleEdit },
+    { id: 'patch', icon: 'table', label: 'Patch table', kbd: 'P', lit: showPatchTable && rightOpen, onClick: togglePatchTable },
+    { id: 'cables', icon: `cable-${cableVisibility}`, label: 'Cable visibility', kbd: 'O', onClick: nextVis },
+    { id: 'fps', icon: 'speedometer', label: 'Framerate', kbd: 'F', lit: showFps, onClick: () => setShowFps(v => !v) },
+    /* a phone has no keyboard, so its Rails open from here */
+    ...(narrow ? [{ id: 'settings', icon: 'settings-01', label: 'Stage settings', lit: rightOpen, onClick: () => { setLeftOpen(!rightOpen); setRightOpen(!rightOpen) } }] : []),
+  ]
+
+  /* WHERE YOU ARE: the stages, the open one lit; a saved stage is named in the header */
+  const stagesRail = (
+    <Rail mode="docked" side="left" aria-label="Stage" header={<RailHeader docked title={stage.label} />}>
+      <LabeledControlSection variant="editor" label="Stage">
+        {STAGE_KEYS.map(k => <NavRow size="xs" key={k} label={stages[k].label} selected={k === stageKey} onClick={() => navigate(`/stage/${k}`)} />)}
+      </LabeledControlSection>
+    </Rail>
+  )
+
+  const toggleRow = (label, checked, onChange, hint) => (
+    <LabeledControl label={label} align="end" labelWidth={120} hint={hint}>
+      <Switch size="xs" checked={checked} onChange={onChange} aria-label={label} />
+    </LabeledControl>
+  )
+  /* `P`: the cables as rows, KOL's `PatchTable` in the right Rail, the fields for a new cable under them */
+  const patchRail = (
+    <Rail mode="docked" side="right" aria-label="Patch table" header={<RailHeader docked title="Patch table" />}>
+      <LabeledControlSection variant="editor">
+        <PatchTable rows={rack.rows} adding registry={modulesRef} patching={routing} defs={MODULE_DEFS} />
+      </LabeledControlSection>
+    </Rail>
+  )
+
+  const settingsRail = (
+    <Rail mode="docked" side="right" aria-label="Stage settings" header={<RailHeader docked title="Stage" />}>
+      <LabeledControlSection variant="editor">
+        <LabeledControl label="Save" align="end" labelWidth={48}>
+          <Button variant="primary" size="xs" onClick={saveStage}>Save to library</Button>
+        </LabeledControl>
+        {toggleRow('Modules', dockOpen, () => setDockOpen(v => !v))}
+        {!narrow && toggleRow('Docked', cvDocked, toggleCvDocked)}
+        {!narrow && toggleRow('Keep aspect', keepAspect, () => setKeepAspect(!keepAspect))}
+        {toggleRow('Background video', bgVideo, () => setBgVideo(v => !v), 'V')}
+        {toggleRow('Grid dots', dotGrid, () => setDotGrid(!dotGrid), 'G')}
+        {toggleRow('Output only', outputOnly, () => setOutputOnly(v => !v), 'B')}
+        <LabeledControl label="Theme" align="end" labelWidth={48}>
+          <ThemeToggle fill="subtle" size="xs" />
+        </LabeledControl>
+      </LabeledControlSection>
+      {/* Mark parameters: every CV input in the patch; a marked one gets a fader on the stage cv module */}
+      <MarkList marks={marks} onMarks={setMarks} rows={rack.rows} />
+    </Rail>
+  )
 
   return (
     <RenderControlProvider value={controlRef}>
-      {/* fixed, not in flow: the video is the whole window, rail included — the
-          rail carries its own z-index and paints over it */}
-      <div className="fixed inset-0 w-screen h-screen overflow-hidden" style={{ backgroundColor: 'var(--kol-fg-04)' }}>
-        {bgVideo && <StageCanvas tap={tap} trails={stage.trails ?? 0} background="#1f1f1f" />}
-
-        {/* THE ROW IS KEYS NOW (plan 16 W6.8). A phone has no keyboard, so it keeps Play and the settings Rail. */}
-        {narrow && (
-          <div className="absolute bottom-4 left-4 right-4 z-20 flex items-center justify-end gap-2 pointer-events-none *:pointer-events-auto">
-            <Button tone="grey" size="md" onClick={toggleAll}>{allEnabled ? 'Stop' : 'Play'}</Button>
-            <Button tone="grey" size="md" iconOnly="settings-01" aria-label="Stage settings" onClick={() => setSettingsOpen(true)} />
-          </div>
-        )}
-
-        <PatchTableOverlay open={showPatchTable} rows={rack.rows} onClose={() => setShowPatchTable(false)} />
-
-        {/* THE STAGE'S SETTINGS (plan 16 W6.4) — the rail kit's app tier (plan 17 W3.2), over the picture, `H` */}
-        <Rail role="page" open={settingsOpen} onClose={() => setSettingsOpen(false)} header={<RailHeader title="Stage" />}>
-          <div className="flex flex-col gap-5">
-          <SettingsRow label="Stage" align="fill">
-            <Dropdown
-              options={STAGE_KEYS.map(k => ({ value: k, label: stages[k].label }))}
-              value={stages[stageKey] ? stageKey : undefined}
-              onChange={k => navigate(`/stage/${k}`)}
-              variant="grey"
-            />
-          </SettingsRow>
-          <SettingsRow label="Save">
-            <Button tone="grey" size="sm" onClick={saveStage}>Save to library</Button>
-          </SettingsRow>
-          <SettingsRow label="Running" hint="Space">
-            <SettingsSwitch on={allEnabled} onChange={toggleAll} label="Running" />
-          </SettingsRow>
-          <SettingsRow label="Modules">
-            <SettingsSwitch on={dockOpen} onChange={() => setDockOpen(v => !v)} label="Modules" />
-          </SettingsRow>
-          <SettingsRow label="Background video" hint="V">
-            <SettingsSwitch on={bgVideo} onChange={() => setBgVideo(v => !v)} label="Background video" />
-          </SettingsRow>
-          <SettingsRow label="Grid dots" hint="G">
-            <SettingsSwitch on={gridOn} onChange={() => setGridOn(v => !v)} label="Grid dots" />
-          </SettingsRow>
-          <SettingsRow label="Output only" hint="B">
-            <SettingsSwitch on={outputOnly} onChange={() => setOutputOnly(v => !v)} label="Output only" />
-          </SettingsRow>
-          <SettingsRow label="Theme">
-            <ThemeToggle fill="subtle" size="sm" />
-          </SettingsRow>
-          {/* Mark parameters — every CV input in the patch; a marked one gets a fader on the stage cv module */}
-          <LabeledControlSection label="Mark parameters" divided>
-            <MarkList marks={marks} onMarks={setMarks} rows={rack.rows} />
-          </LabeledControlSection>
-          </div>
-        </Rail>
+      {/* the docked shell is `h-full`: this box gives it the viewport's height */}
+      <div className="h-dvh">
+      <EditorShell docked canvasBg="var(--kol-surface-primary)"
+        toolbar={<ToolRail tools={tools} />}
+        left={leftOpen && (editing ? (
+          <RailModules
+            modules={rack.workbench}
+            rows={rack.rows}
+            caseHp={rack.caseHp}
+            onSetCaseHp={rack.setCaseHp}
+            onAddModule={rack.addModule}
+            onReturn={rack.returnFromWorkbench}
+            onPark={rack.sendToWorkbench}
+            onDelete={deleteModule}
+            onAddRow={rack.addRow}
+            onRemoveRow={rack.removeRow}
+            onSetRowHeight={rack.setRowHeight}
+          />
+        ) : stagesRail)}
+        right={rightOpen && (showPatchTable ? patchRail : settingsRail)}
+      >
+      {/* the transform makes this box the frame the fixed fps readout hangs on */}
+      <div data-stage className="relative h-full overflow-hidden" style={{ transform: 'translateZ(0)' }}>
+        {bgVideo && <StageCanvas tap={tap} trails={stage.trails ?? 0} />}
 
         <FpsChip show={showFps} />
-
-        {/* the rack's bottom Rail, on the stage (plan 16 W6.4): `E` edits the stage's case */}
-        <Workbench
-          open={!!rack.editMode}
-          onClose={() => rack.setEditMode(false)}
-          modules={rack.workbench}
-          rows={rack.rows}
-          caseHp={rack.caseHp}
-          onSetCaseHp={rack.setCaseHp}
-          onAddModule={rack.addModule}
-          onReturn={rack.returnFromWorkbench}
-          onPark={rack.sendToWorkbench}
-          onDelete={deleteModule}
-          onAddRow={rack.addRow}
-          onRemoveRow={rack.removeRow}
-          onSetRowHeight={rack.setRowHeight}
-        />
 
         <div
           ref={surfaceRef}
           onPointerDown={onPointerDown}
           className="absolute inset-0 z-10 overflow-hidden"
-          style={{ touchAction: 'none', ...(dotGrid && gridOn ? {
+          style={{ touchAction: 'none', ...(dotGrid ? {
             backgroundImage: DOT_GRID_IMAGE,
             backgroundSize: `${DOT_GRID_SIZE * zoom}px ${DOT_GRID_SIZE * zoom}px`,
             backgroundPosition: `${pan.x * zoom}px ${pan.y * zoom}px`,
@@ -337,25 +374,31 @@ function StageView({ stageKey, stage }) {
           <div ref={boardRef} className="relative w-max" style={{ zoom, transform: `translate(${pan.x}px, ${pan.y}px)` }}>
             {/* board level, not the dock: a cable runs from a module to the MONITOR,
                 and the two are separate objects on this board (2026-09-02) */}
-            <PatchCableOverlay containerRef={boardRef} />
-            <div className={`absolute cursor-grab transition-opacity duration-200 ${outputOnly ? 'opacity-0 pointer-events-none' : ''}`} onPointerDown={bezel.onDrag} style={{ left: bezel.box.x, top: bezel.box.y }}>
-              <StageBezel
-                tally={monitorOn}
-                onPower={() => setMonitorOn(v => !v)}
-                style={{ width: 900 }}
-                jack={<LabeledJack type="in" port="in" moduleId={STAGE_OUT_ID} active={!!monitorCable} label="in" />}
+            <PatchCableOverlay containerRef={boardRef} cableVisibility={cableVisibility} />
+            <div className={`absolute cursor-grab transition-opacity duration-200 ${outputOnly ? 'opacity-0 pointer-events-none' : ''}`} onPointerDown={monitor.onDrag} style={{ left: monitor.box.x, top: monitor.box.y }}>
+              <StageMonitor
+                style={{ width: monitor.box.width ?? 900, height: monitor.box.height }}
+                jackIn={<LabeledJack type="in" port="in" moduleId={STAGE_OUT_ID} active={!!monitorCable} label="in" />}
+                jackOut={<LabeledJack type="out" port="out" moduleId={STAGE_OUT_ID} active={monitorOut} label="out" />}
               >
-                {monitorOn && <StageCanvas tap={tap} trails={stage.trails ?? 0} background="#1f1f1f" />}
-              </StageBezel>
+                <StageCanvas tap={tap} trails={stage.trails ?? 0} />
+              </StageMonitor>
+              {edgesOf(monitor)}
             </div>
-            {!narrow && <div className={`absolute cursor-grab transition-opacity duration-200 ${outputOnly ? 'opacity-0 pointer-events-none' : ''}`} onPointerDown={cv.onDrag} style={{ left: cv.box.x, top: cv.box.y }}>
-              <StageParams marks={marks} />
+            {!narrow && !cvDocked && <div className={`absolute transition-opacity duration-200 ${outputOnly ? 'opacity-0 pointer-events-none' : ''}`} style={{ left: cv.box.x, top: cv.box.y }}>
+              <StageParams marks={marks} valuesRef={cvValuesRef} onGrab={cv.onDrag} size={cv.box} />
+              {marks.length > 0 && edgesOf(cv)}
             </div>}
             <div className="absolute" data-stage-dock style={{ left: dock.box.x, top: dock.box.y }}>
-              <StageDock rows={rack.rows} open={dockOpen && !outputOnly} onGrab={dock.onDrag} />
+              <StageDock rows={rack.rows} open={dockOpen && !outputOnly} onGrab={dock.onDrag} scale={dock.box.scale}>
+                {!narrow && cvDocked && <StageParams marks={marks} valuesRef={cvValuesRef} />}
+              </StageDock>
+              {dockOpen && edgesOf(dock)}
             </div>
           </div>
         </div>
+      </div>
+      </EditorShell>
       </div>
     </RenderControlProvider>
   )

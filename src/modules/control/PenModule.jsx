@@ -1,64 +1,37 @@
 // PenModule — visual style control for drawn signals
 // 6HP
+// The face is `PenFace`, KOL's `ModulePen` with lofi as a toggle. Lofi is saved as 0 or 100; an old patch's number
+// reads as on over 50, as the displays do.
 
 import { useState, useRef } from 'react'
 import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
-import { pen, readScalar, readCv } from '../../hooks/signals'
+import { pen, readCv } from '../../hooks/signals'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import Knob from '../parametric/Knob'
-import IconSelect from '../parametric/IconSelect'
-import Toggle from '../parametric/Toggle'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
+import JackSocket from '../utility/JackSocket'
+import PenFace from './PenFace.jsx'
 
 const CAPS = ['round', 'square', 'butt']
 
-function PenPanel({ thickness, dash, gap, opacity, cap, lofi, fill, enabled, onToggle, onThicknessChange, onDashChange, onGapChange, onOpacityChange, onCapChange, onLofiChange, onFillChange, id, thkConn, thkInRef, dshConn, dshInRef, gapConn, gapInRef, opConn, opInRef, colorConn, colorInRef, outRef }) {
-  const rowStyle = { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, width: '100%', padding: '0 2px' }
-
+function PenPanel({ enabled, onToggle, ...face }) {
   return (
     <Module label="Pen" enabled={enabled} onToggle={onToggle}>
-      <div style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'center',
-        justifyContent: 'space-between', height: '100%', padding: '4px 0',
-      }}>
-
-        <IconSelect value={cap} onChange={onCapChange} columns={3} items={[
-          { value: 'round', icon: 'cap-round' }, { value: 'square', icon: 'cap-square' }, { value: 'butt', icon: 'cap-butt' },
-        ]} />
-
-        <div style={rowStyle}>
-          <LabeledJack type="in" port="tk" moduleId={id} active={thkConn} signalRef={thkInRef} label="in" size="sm" />
-          <Knob value={thickness} onChange={onThicknessChange} label="thk" />
-        </div>
-        <div style={rowStyle}>
-          <LabeledJack type="in" port="ds" moduleId={id} active={dshConn} signalRef={dshInRef} label="in" size="sm" />
-          <Knob value={dash} onChange={onDashChange} label="dsh" />
-        </div>
-        <div style={rowStyle}>
-          <LabeledJack type="in" port="gp" moduleId={id} active={gapConn} signalRef={gapInRef} label="in" size="sm" />
-          <Knob value={gap} onChange={onGapChange} label="gap" />
-        </div>
-        <div style={rowStyle}>
-          <LabeledJack type="in" port="op" moduleId={id} active={opConn} signalRef={opInRef} label="in" size="sm" />
-          <Knob value={opacity} onChange={onOpacityChange} label="op" />
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%' }}>
-          <Knob value={lofi} onChange={onLofiChange} label="lofi" />
-          <Toggle value={fill} onChange={onFillChange} label="FILL" size="sm" />
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <LabeledJack type="in" port="clr" moduleId={id} active={colorConn} signalRef={colorInRef} label="color" />
-          <LabeledJack type="out" port="out" moduleId={id} signalRef={outRef} label="out" />
-        </div>
-      </div>
+      <PenFace jack={JackSocket} {...face} lofi={face.lofi > 50} onLofiChange={(on) => face.onLofiChange(on ? 100 : 0)} />
     </Module>
   )
 }
 
-export default function PenModule({ id = 'pen1', init, preview }) {
-  if (preview) return <PenPanel thickness={15} dash={0} gap={0} opacity={100} cap="round" lofi={0} fill={false} enabled={false} onToggle={() => {}} onThicknessChange={() => {}} onDashChange={() => {}} onGapChange={() => {}} onOpacityChange={() => {}} onCapChange={() => {}} onLofiChange={() => {}} onFillChange={() => {}} id={id} thkConn={false} thkInRef={{ current: null }} dshConn={false} dshInRef={{ current: null }} gapConn={false} gapInRef={{ current: null }} opConn={false} opInRef={{ current: null }} colorConn={false} colorInRef={{ current: null }} outRef={{ current: null }} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function PenModule(props) {
+  return props.preview ? <PenModulePreview {...props} /> : <PenModuleLive {...props} />
+}
+
+function PenModulePreview({ id = 'pen1' }) {
+  return <PenPanel thickness={15} dash={0} gap={0} opacity={100} cap="round" lofi={0} fill={false} enabled={false} onToggle={() => {}} onThicknessChange={() => {}} onDashChange={() => {}} onGapChange={() => {}} onOpacityChange={() => {}} onCapChange={() => {}} onLofiChange={() => {}} onFillChange={() => {}} id={id} thkConn={false} thkInRef={{ current: null }} dshConn={false} dshInRef={{ current: null }} gapConn={false} gapInRef={{ current: null }} opConn={false} opInRef={{ current: null }} colorConn={false} colorInRef={{ current: null }} outRef={{ current: null }} />
+}
+
+function PenModuleLive({ id = 'pen1', init }) {
 
   const [thickness, setThickness] = useState(init?.thickness ?? 15)  // 0-100 maps to 0.5-10
   const [dash, setDash] = useState(init?.dash ?? 0)

@@ -4,13 +4,10 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
-import { points, readScalar, readCv } from '../../hooks/signals'
+import { points, readCv } from '../../hooks/signals'
+import { ModuleSVG } from '@kolkrabbi/kol-hardware'
 import Module from '../utility/Module'
 import JackSocket from '../utility/JackSocket'
-import LabeledJack from '../parametric/LabeledJack'
-import CvKnob from '../parametric/CvKnob'
-import Dropdown from '@kolkrabbi/kol-component/molecules/Dropdown'
-import Button from '../../components/atoms/Button'
 import { useMediaPick } from '../../hooks/mediaPick'
 
 // Parse SVG text into { vertices: [[x,y]], edges: [[i,j]] }
@@ -343,44 +340,32 @@ async function loadBuiltinLibrary() {
       if (!res.ok) continue
       const text = await res.text()
       entries.push({ name, data: parseSVG(text) })
-    } catch (_) {}
+    } catch { /* ignored */ }
   }
   return entries
 }
 
-function SVGPanel({ enabled, onToggle, current, names, onSelect, scale, onScaleChange, id, outputRef, clrRef, penRef, sclRef, onLoad }) {
+const WORDS = { library: 'library', scale: 'scale', clr: 'clr', pen: 'pen', out: 'out', Load: 'Load', Clr: 'Clr' }
+
+/* the face is KOL's `ModuleSVG` (kol-ds-ui plan-2026-12-09-fxr-forks-home 4.4); the engine, its state and the wiring are this repo's */
+function SVGPanel({ enabled, onToggle, ...face }) {
   return (
     <Module label="SVG" enabled={enabled} onToggle={onToggle} u={1}>
-      <div style={{ display: 'flex', height: '100%', padding: '4px 4px', gap: 6 }}>
-
-        {/* Left: scl knob + dropdown + buttons */}
-        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', flex: 1, minWidth: 0, height: '100%' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            {/* the Patch module's shape (2026-10-02 ruling): DS `Button size="xs"`, the panel rung, beside
-              * an outline dropdown — line-height 0 so the dropdown's inline-block root is its trigger's 22px */}
-            <div style={{ display: 'flex', lineHeight: 0 }}>
-              <Dropdown size="xs" tone="outline" value={current || 'library'} options={names.map((o) => ({ value: o, label: o }))} onChange={onSelect} />
-            </div>
-            <Button tone="outline" size="xs" onClick={onLoad}>Load</Button>
-            <Button tone="outline" size="xs" onClick={() => onSelect(null)}>Clr</Button>
-          </div>
-          <CvKnob port="scl" moduleId={id} signalRef={sclRef} value={scale} onChange={onScaleChange} label="scale" variant="row-right" direction="horizontal" />
-        </div>
-
-        {/* Right: jacks */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-          <LabeledJack type="in" port="clr" moduleId={id} signalRef={clrRef} label="clr" />
-          <LabeledJack type="in" port="pen" moduleId={id} signalRef={penRef} label="pen" />
-          <LabeledJack type="out" port="out" moduleId={id} signalRef={outputRef} label="out" />
-        </div>
-
-      </div>
+      <ModuleSVG {...face} jack={JackSocket} words={WORDS} accept=".svg,image/svg+xml" />
     </Module>
   )
 }
 
-export default function SVGModule({ id = 'svg1', init, preview }) {
-  if (preview) return <SVGPanel enabled={false} onToggle={() => {}} current={null} names={[]} onSelect={() => {}} scale={50} onScaleChange={() => {}} id={id} outputRef={{ current: null }} clrRef={{ current: null }} penRef={{ current: null }} sclRef={{ current: null }} onLoad={() => {}} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function SVGModule(props) {
+  return props.preview ? <SVGModulePreview {...props} /> : <SVGModuleLive {...props} />
+}
+
+function SVGModulePreview({ id = 'svg1' }) {
+  return <SVGPanel enabled={false} onToggle={() => {}} current={null} names={[]} onSelect={() => {}} scale={50} onScaleChange={() => {}} id={id} outputRef={{ current: null }} clrRef={{ current: null }} penRef={{ current: null }} sclRef={{ current: null }} onLoad={() => {}} />
+}
+
+function SVGModuleLive({ id = 'svg1', init }) {
 
   const [enabled, setEnabled] = useModuleEnabled()
   const [scale, setScale] = useState(init?.scale ?? 50)
@@ -497,8 +482,10 @@ export default function SVGModule({ id = 'svg1', init, preview }) {
       if (inputs.clr?.type === 'color') out.color = inputs.clr.value
       clrRef.current = inputs.clr
 
-      // Pen passthrough
+      // the pen's thickness, opacity, fill and colour go with the shape
       penRef.current = inputs.pen
+      sclRef.current = inputs.scl
+      if (inputs.pen?.type === 'pen') { const p = inputs.pen.value; out.strokeWidth = p.thickness; out.opacity = p.opacity / 100; if (p.fill) out.fill = true; if (p.color && !out.color) out.color = p.color }
 
       outputRef.current = out
       return { out }
@@ -506,23 +493,22 @@ export default function SVGModule({ id = 'svg1', init, preview }) {
   })
 
   return (
-    <>
-      <input ref={fileRef} type="file" accept=".svg,image/svg+xml" style={{ display: 'none' }} onChange={handleFile} />
-      <SVGPanel
-        enabled={enabled}
-        onToggle={() => setEnabled(!enabled)}
-        current={currentName}
-        names={names}
-        onSelect={handleSelect}
-        scale={scale}
-        onScaleChange={setScale}
-        id={id}
-        outputRef={outputRef}
-        clrRef={clrRef}
-        penRef={penRef}
-        sclRef={sclRef}
-        onLoad={handleLoad}
-      />
-    </>
+    <SVGPanel
+      enabled={enabled}
+      onToggle={() => setEnabled(!enabled)}
+      current={currentName}
+      names={names}
+      onSelect={handleSelect}
+      scale={scale}
+      onScaleChange={setScale}
+      id={id}
+      outputRef={outputRef}
+      clrRef={clrRef}
+      penRef={penRef}
+      sclRef={sclRef}
+      onLoad={handleLoad}
+      fileRef={fileRef}
+      onFile={handleFile}
+    />
   )
 }

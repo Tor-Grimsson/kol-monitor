@@ -154,7 +154,7 @@ async function captureVideo(page, patchName, focusId, duration, outPath) {
   cdp.on('Page.screencastFrame', async (event) => {
     frames.push(event.data)
     frameCount++
-    try { await cdp.send('Page.screencastFrameAck', { sessionId: event.sessionId }) } catch {}
+    try { await cdp.send('Page.screencastFrameAck', { sessionId: event.sessionId }) } catch { /* the frame is already gone */ }
     if (frameCount % 60 === 0) process.stdout.write('.')
   })
 
@@ -197,7 +197,7 @@ async function captureVideo(page, patchName, focusId, duration, outPath) {
       outPath,
     ], { stdio: 'pipe' })
     console.log(`  → ${outW}x${outH} @ ${realFps}fps`)
-  } catch (err) {
+  } catch {
     console.log(`  ⚠ encode failed: crop ${cropW}x${cropH} at ${cropX},${cropY} (${frames.length} frames)`)
   }
 

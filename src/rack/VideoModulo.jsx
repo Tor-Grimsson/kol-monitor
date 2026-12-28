@@ -1,45 +1,61 @@
-import { useRef, useState, useEffect } from 'react'
+// VideoModulo — the Rack screen (plan 22, 3.1): the rack in KOL's chassis. The left Rail is where you are (the module
+// catalog, the patch's modules, the case), the right Rail is settings (view, patch table, presets), the dock holds the
+// rack's keys, the output frame its picture. kol-fxr's `src/monitor/rack/VideoModulo.jsx` is the reference for what sits
+// where; `field/FieldPage.jsx` is the same frame around the open field. The viewport, the case and the engine are the
+// rack's own.
+import { EditorShell } from '@kolkrabbi/kol-component'
+import { useRef, useState, useEffect, useCallback } from 'react'
 import { useParams } from 'react-router-dom'
 import usePersistedState from '../hooks/usePersistedState'
 import { usePatchRouting } from '../hooks/usePatchRouting.jsx'
 import { useCasePower } from '../hooks/useCasePower.jsx'
 import { useRack } from '../hooks/useRackContext.jsx'
+import { useModuleRegistry } from '../hooks/useModuleRegistry.jsx'
 import { useKeybindings } from '../hooks/useKeybindings'
+import { toggleTransport } from '../hooks/transport.js'
 import { patches } from '../data/patches'
-import { isSavedId, findSaved } from '../hooks/useLibraryStore'
+import { isSavedId, findSaved, useOpened } from '../hooks/useLibraryStore'
+import { migratePatch } from '../hooks/migratePatch'
 import RackViewport from './RackViewport.jsx'
-import ModuloSidebar from './ModuloSidebar.jsx'
 import ModuleSearch from './ModuleSearch.jsx'
-import PatchTableOverlay from '../overlays/PatchTableOverlay.jsx'
-import { Icon } from '@kolkrabbi/kol-icons'
-import Button from '../components/atoms/Button'
-import IconToggle from '@kolkrabbi/kol-component/atoms/IconToggle'
-import { Tooltip } from '@kolkrabbi/kol-component/utilities/Popover'
+import { RailModules, RailRack } from '../chassis/Rails.jsx'
+import { useRailsOpen } from '../chassis/useRailsOpen.js'
+import { ToolRail } from '@kolkrabbi/kol-shell'
+
+const nextVis = (v) => (v === 'on' ? 'off' : v === 'off' ? 'trans' : 'on')
 
 /* ADD MODULE IS THE SEARCH MODAL (user 2026-10-02: *"didnt we just make a search modal?"*) —
  * `ModuleSearch`, shared with Create, categories first (plan 14 W2). */
+
 
 function VideoModuloInner() {
   const { presetName } = useParams()
   const routing = usePatchRouting()
   const { toggleAll } = useCasePower()
   const rack = useRack()
-  const [zoom, setZoom] = usePersistedState('rack-zoom', 1)
-  /* the rack's `H` Rail — over the rack on the right; the shell rail stays (plan 16 W5 reverses the 2026-08-27
-     "never show together" ruling, so the sidebar no longer hides the nav) */
-  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const { modulesRef } = useModuleRegistry()
+  /* `[` the left Rail, `]` and `H` the right Rail, `D` both */
+  const { left: leftOpen, right: rightOpen, setRight: setRightOpen } = useRailsOpen()
+  const [displayHidden, setDisplayHidden] = useState(false)
   const [viewLocked, setViewLocked] = useState(false)
   const viewLockedRef = useRef(false)
   const [cableLocked, setCableLocked] = usePersistedState('rack-cableLocked', false)
   const [cableVisibility, setCableVisibility] = usePersistedState('rack-cableVis', 'trans')
+  const [output, setOutput] = usePersistedState('rack-output', true)
   const [showLibrarySearch, setShowLibrarySearch] = useState(false)
-  const [showPatchTable, setShowPatchTable] = useState(false)
-  const [displayHidden, setDisplayHidden] = usePersistedState('rack-displayHidden', true)
+  /* `P`: the right Rail's patch table, its add row open */
+  const [adding, setAdding] = useState(false)
+  const setShowPatchTable = useCallback((f) => { setAdding(f); setRightOpen(true); setDisplayHidden(false) }, [setRightOpen])
+  /* the preset or saved patch the right Rail lights */
+  const [current, setCurrent] = useState(presetName)
+  useEffect(() => { setCurrent(presetName) }, [presetName])
+  useOpened(presetName)
 
+  if (import.meta.env.DEV) window.__rack = rack // dev only: scripts/check-raster.mjs adds and removes modules through it
   const rackRef2 = useRef(rack)
   rackRef2.current = rack
 
-  useKeybindings({ setSidebarOpen, setViewLocked, viewLockedRef, rackStateRef: rackRef2, toggleAll, setCableLocked, setCableVisibility, setDisplayHidden, setShowLibrarySearch, setShowPatchTable })
+  useKeybindings({ setSidebarOpen: setRightOpen, setViewLocked, viewLockedRef, rackStateRef: rackRef2, toggleAll, setCableLocked, setCableVisibility, setDisplayHidden, setShowLibrarySearch, setShowPatchTable, setOutput })
 
   // Load preset from URL param on mount, or init if bare /rack
   const presetLoadedRef = useRef(null)
@@ -49,7 +65,7 @@ function VideoModuloInner() {
     presetLoadedRef.current = key
     let p
     if (presetName === 'custom') {
-      try { p = JSON.parse(sessionStorage.getItem('customPatch')) } catch {}
+      try { p = migratePatch(JSON.parse(sessionStorage.getItem('customPatch'))) } catch { /* not a patch */ }
     } else if (isSavedId(presetName)) {
       p = findSaved(presetName)?.data // a saved patch from the library (plan 13 W7)
     } else if (presetName) {
@@ -58,7 +74,8 @@ function VideoModuloInner() {
     } else {
       // Only load init if rack has no modules (fresh or after reset)
       const hasModules = rack.rows.some(r => r.modules.length > 0)
-      if (hasModules) return
+      /* an empty Raster rack stays the empty Raster rack he started */
+      if (hasModules || rack.side === 'raster') return
       p = patches.init
     }
     if (!p) return
@@ -70,53 +87,62 @@ function VideoModuloInner() {
     })
   }, [presetName, rack, routing])
 
+  // Delete (plan 16 W1): the module and every cable on it; park keeps its cables
+  const deleteModule = useCallback((id) => { routing.removeModuleConnections(id); rack.deleteModule(id) }, [routing.removeModuleConnections, rack.deleteModule]) // eslint-disable-line react-hooks/exhaustive-deps -- as it stood before plan 24: rack, routing not listed
+
+  const tools = [
+    { id: 'run', icon: 'play', label: 'Run or stop', kbd: 'Space', onClick: () => toggleTransport(routing.connectionsRef.current, modulesRef) },
+    { divider: true },
+    { id: 'modules', icon: 'edit', label: 'Modules', kbd: 'E', lit: rack.editMode, onClick: () => rack.setEditMode(!rack.editMode) },
+    { id: 'mute', icon: 'speaker', label: 'Mute all', kbd: 'M', onClick: toggleAll },
+    { id: 'lock', icon: 'lock', label: 'Lock', kbd: 'L', lit: viewLocked, onClick: () => setViewLocked((v) => { viewLockedRef.current = !v; return !v }) },
+    { id: 'cables', icon: `cable-${cableVisibility}`, label: 'Cable visibility', kbd: 'O', onClick: () => setCableVisibility(nextVis) },
+    { id: 'cablelock', icon: cableLocked ? 'cable-lock' : 'cable-unlock', label: 'Cable lock', kbd: 'C', lit: cableLocked, onClick: () => setCableLocked((v) => !v) },
+    { id: 'show', icon: displayHidden ? 'eye-off' : 'eye-on', label: 'Show', kbd: 'D', onClick: () => setDisplayHidden((v) => !v) },
+    { id: 'output', icon: 'desktop-play', label: 'Output in the corner', kbd: 'W', lit: output, onClick: () => setOutput((v) => !v) },
+    { divider: true },
+    { id: 'add', icon: 'search', label: 'Search modules…', kbd: '⌘K', onClick: () => setShowLibrarySearch(true) },
+  ]
+
   return (
-    /* the rack root is not a PageShell — it reads the shell's page wash itself (kol-shell 0.11.0) */
-    <div className="flex relative" style={{ '--kol-shell-page-wash': 'var(--kol-fg-04)', backgroundColor: 'var(--kol-shell-page-wash, var(--kol-surface-primary))', overflow: 'hidden', height: '100vh' }}>
-      <ModuloSidebar
-        open={sidebarOpen}
-        rack={rack}
-        routing={routing}
-        zoom={zoom}
-        onZoomChange={setZoom}
-        onHide={() => setSidebarOpen(false)}
-        cableVisibility={cableVisibility}
-        onCableVisibility={setCableVisibility}
-        cableLocked={cableLocked}
-        onCableLocked={setCableLocked}
-      />
-
-      {!sidebarOpen && !displayHidden && (
-        <Button variant="nav" size="sm" className="fixed z-50" style={{ left: 60, top: 16 }} onClick={() => setSidebarOpen(true)}>
-          [Show]
-        </Button>
+    /* the docked shell is `h-full`: this box gives it the viewport's height */
+    <div className="h-dvh">
+    <EditorShell docked canvasBg="var(--kol-surface-primary)"
+      toolbar={<ToolRail tools={tools} />}
+      left={!displayHidden && leftOpen && (
+        <RailModules
+          side={rack.side}
+          modules={rack.workbench}
+          rows={rack.rows}
+          caseHp={rack.caseHp}
+          onSetCaseHp={rack.setCaseHp}
+          onAddModule={rack.addModule}
+          onReturn={rack.returnFromWorkbench}
+          onPark={rack.sendToWorkbench}
+          onDelete={deleteModule}
+          onAddRow={rack.addRow}
+          onRemoveRow={rack.removeRow}
+          onSetRowHeight={rack.setRowHeight}
+        />
       )}
-
-      {!sidebarOpen && !displayHidden && <div className="fixed z-50 select-none" style={{ bottom: 16, left: 60, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, transition: 'left 0.15s' }}>
-        <div className="kol-helper-12 text-fg-48" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          [Cables
-          {/* the sidebar's pair (ModuloSidebar): lock is a toggle, visibility cycles three states */}
-          <IconToggle size="sm" tone="danger" pressed={cableLocked} onChange={(v) => setCableLocked(v)} icon="unlock" iconOn="lock" label="Cable lock" iconComponent={Icon} />
-          <Tooltip label="Cable visibility" triggerClassName="inline-flex shrink-0">
-            <Button variant="nav" size="sm" iconOnly={cableVisibility === 'on' ? 'cable-on' : cableVisibility === 'off' ? 'cable-off' : 'cable-trans'} iconSize={14} aria-label="Cable visibility" onClick={() => setCableVisibility(v => v === 'on' ? 'off' : v === 'off' ? 'trans' : 'on')} />
-          </Tooltip>]
+      right={!displayHidden && rightOpen && (
+        <RailRack
+          rack={rack}
+          routing={routing}
+          current={current}
+          onPick={setCurrent}
+          adding={adding}
+          onAdding={setAdding}
+        />
+      )}
+    >
+      {/* the transform makes this box the frame the viewport's fixed parts (the fps readout) hang on */}
+        <div data-rack-stage className="relative flex h-full overflow-hidden" style={{ transform: 'translateZ(0)' }}>
+          <RackViewport viewLockedRef={viewLockedRef}
+            cableVisibility={cableVisibility} cableLocked={cableLocked} onCableLocked={setCableLocked} output={output} />
         </div>
-      </div>}
-
-      <PatchTableOverlay open={showPatchTable} rows={rack.rows} onClose={() => setShowPatchTable(false)} />
-
-      <ModuleSearch open={showLibrarySearch} onClose={() => setShowLibrarySearch(false)} rows={rack.rows} capacity={rack.caseHp} onAdd={rack.addModule} />
-
-      {!displayHidden && <Button
-        size="sm"
-        className="fixed z-50"
-        style={{ bottom: 16, right: 16 }}
-        onClick={() => setViewLocked(v => { viewLockedRef.current = !v; return !v })}
-      >
-        [{viewLocked ? 'Locked' : 'Lock'}]
-      </Button>}
-
-      <RackViewport style={{ minHeight: '100vh' }} viewLockedRef={viewLockedRef} />
+      <ModuleSearch side={rack.side} open={showLibrarySearch} onClose={() => setShowLibrarySearch(false)} rows={rack.rows} capacity={rack.caseHp} onAdd={rack.addModule} />
+    </EditorShell>
     </div>
   )
 }

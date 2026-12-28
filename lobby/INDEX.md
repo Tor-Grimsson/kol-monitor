@@ -31,16 +31,25 @@ Not documentation — a work queue, deliberately outside `docs/`.
 verified by running it, cited by file. **The agent closes on that evidence.**
 Parking, declaring stale, reopening and any design decision stay the **user's call**.
 
-## Queue — 1 entry
+## Queue — 0 entries
 
 | | Entry | About | Staged | State |
 |---|---|---|---|---|
+| 🟢 | [TabsRowStackedLeaves](done/TabsRowStackedLeaves.md) | **kol-ds-ui** — TabsRow has no stacked look from kol-component 0.464.0; one dev page | 2026-12-25 | 🔵 `filed` |
+| 🟢 | [OneSearch](done/OneSearch.md) | **kol-ds-ui** — ⌘K on the one search | 2026-12-15 | `closed` 2026-12-26 — the frame's ⌘K and the add-module picker both on kol-search 0.5.0 |
 | 🟢 | [app-loader-minimum-time](done/app-loader-minimum-time.md) | the boot loader flashes — decide a minimum time on screen; the option would be kol-framework's | 2026-10-20 | `closed` 2026-10-22 — 600 ms via kol-framework 0.53.0 `hideLoaderApp()` |
 
 ## Closed
 
 | | Entry | About | Staged | Closed | State |
 |---|---|---|---|---|---|
+| 🟢 | [KolRelease1217-monitor](done/KolRelease1217-monitor.md) | **kol-ds-ui** — move to the 2026-12-17 KOL release | 2026-12-17 | 2026-12-26 | `closed`: past the release: component 0.465.0, theme 0.306.2; classic pinned; 41 chrome controls at `xs`; walked light and dark, 0 KOL warnings |
+| 🟢 | [OldColourNames-monitor](done/OldColourNames-monitor.md) | **kol-ds-ui** — off the old colour names, on kol-theme 0.295.0 and kol-component 0.455.0 | 2026-12-16 | 2026-12-26 | `closed`: 0 old inverse names; Magneto digits measured the same, light and dark |
+| 🟢 | [ToneGreyFaintToPrimary](done/ToneGreyFaintToPrimary.md) | **kol-ds-ui** — write `tone="primary"` where `tone="grey"` stands | 2026-12-13 | 2026-12-26 | `closed`: 0 `tone="grey"` or `"faint"` in `src` |
+| 🟢 | [OldNamesIconMenuRow](done/OldNamesIconMenuRow.md) | **kol-ds-ui** — move off the old names Icon, MenuDropdownItem | 2026-12-13 | 2026-12-26 | `closed`: 0 imports of `Icon` or `MenuDropdownItem` |
+| 🟢 | [IdentityMarksMoveToKolIdentity](done/IdentityMarksMoveToKolIdentity.md) | the identity marks move to `@kolkrabbi/kol-identity` 0.1.0; `scripts/icons.mjs:8` copies from the new folder, before 2027-01-04 | 2026-12-05 | 2026-12-26 | `closed`: kol-identity 0.1.0; `scripts/icons.mjs:8` copies from it |
+| 🟢 | [FloatingFromHardware](done/FloatingFromHardware.md) | **kol-ds-ui** — the stage's floating panels on kol-hardware 0.8.0's `useFloating`; the local hook retired | 2026-10-28 | 2026-10-28 | `closed` — kol-hardware 0.8.0; bezel, clock and dock drag on the package hook; build green |
+| 🟢 | [IdentitySetFromPackage](done/IdentitySetFromPackage.md) | **kol-ds-ui** — the home-screen icons, favicon and OG copied from kol-icons `identity/monitor/` by `pnpm icons`; the generator and sharp retired | 2026-10-28 | 2026-10-28 | `closed` — kol-icons 0.51.0; `scripts/icons.mjs` on `pnpm icons` + postinstall; PNGs and OG pixel-identical, build green |
 | 🟢 | [RailRolesOnMonitor](done/RailRolesOnMonitor.md) | **kol-ds-ui** — the MODULES list out of the nav rail; the patch table, Stage/Rack settings and the Workbench on `Rail role` + `useRailKey` | 2026-10-25 | 2026-10-25 | `closed` — component 0.302.0 · theme 0.190.0; `RackRailPanel` retired, four rails on their roles, bottom rail over the nav rail with `RailNav`; walked in Playwright on /rack and /stage |
 | 🟢 | [MonitorLibraryOnAppPreset](done/MonitorLibraryOnAppPreset.md) | Library onto the DS `app` card, with a Dev tab to review it | 2026-10-23 | 2026-10-23 | `closed` — component 0.291.0 · shell 0.75.0; App card Dev tab on your library (all four verbs walked); Library on `preset="app"`, presets download. Counts wait on `AppCardMeta` |
 | 🟢 | [save-patch-does-not-work](done/save-patch-does-not-work.md) | saving a patch does not work — reproduce and fix in monitor | 2026-10-20 | 2026-10-22 | `closed` — saves came back unpowered, four modules dropped state, every save was "Untitled"; fixed in `loadPreset`, the four modules and `VideoModulo`; save → reload → save is identical in Playwright |
@@ -61,6 +70,24 @@ All went to **kol-ds-ui** — `~/dev/projects/kol-ds-ui/lobby/INDEX.md`.
 
 | | Receipt | Last known | Remainder here |
 |---|---|---|---|
+| 🟢 | [FileTableColumnsAsData](outbox/FileTableColumnsAsData.md) | 🟢 `closed` 2026-12-28, kol-component 0.470.0 | none |
+| 🟢 | [DocsArticleRailsControlled](outbox/DocsArticleRailsControlled.md) | 🟢 `closed` 2026-12-28, kol-shell 0.186.0 | none |
+| 🟢 | [FloatingResizeFromEdges](outbox/FloatingResizeFromEdges.md) | 🟢 `closed` 2026-12-28, kol-component 0.470.0, kol-shell 0.186.0 | none |
+| 🟢 | [StyleSplitColoursAndType](outbox/StyleSplitColoursAndType.md) | 🟢 `closed` 2026-12-27, kol-shell 0.183.0, kol-theme 0.308.0 | none |
+| 🟢 | [RailSwitcherFocusRingClipped](outbox/RailSwitcherFocusRingClipped.md) | 🟢 `closed` 2026-12-27, kol-component 0.467.0, kol-framework 0.93.0, kol-shell 0.183.0 | none |
+| 🟢 | [RailRackWithoutView](outbox/RailRackWithoutView.md) | 🟢 `closed` 2026-12-27, kol-component 0.467.0 | none |
+| 🟢 | [PatchTableRowActionOverlap](outbox/PatchTableRowActionOverlap.md) | 🟢 `closed` 2026-12-27, kol-component 0.467.0 | none |
+| 🟢 | [FloatingPartsWithGrip](outbox/FloatingPartsWithGrip.md) | 🟢 `closed` 2026-12-27, kol-component 0.467.0, kol-shell 0.183.0, kol-hardware 0.17.0 | none |
+| 🟢 | [ModuleFaceSliderTracksAndLabelGap](outbox/ModuleFaceSliderTracksAndLabelGap.md) | 🟢 `closed` 2026-12-27, kol-hardware 0.17.0, kol-component 0.467.0, kol-theme 0.308.0 | none |
+| 🟢 | CoreLacksAppAndUiType | 🟢 `closed` 2026-12-26, kol-theme 0.306.3 | none (adopted 2026-12-26) |
+| 🟢 | MagnetoFaceLostTooltips | 🟢 `closed` 2026-12-26, kol-hardware 0.16.0 | none (the hints show, checked 2026-12-27) |
+| 🟢 | SlitEchoScreenPushesJackRow | 🟢 `closed` 2026-12-26, kol-hardware 0.16.0 | none (the jack row stays inside a 3U row, checked 2026-12-27) |
+| 🟢 | WindowSignInPasswordInClear | 🟢 `closed` 2026-12-26, kol-shell 0.182.0 | none (the field is a password field, checked 2026-12-27) |
+| 🔵 | [KnobSeamDefaultSize](outbox/KnobSeamDefaultSize.md) | 🔵 `filed` 2026-12-26, in kol-fxr | none |
+| 🟢 | OutputFrameAndToolDockFromKol | 🟢 `closed` 2026-12-26, kol-shell 0.182.0, kol-theme 0.307.0 | none (both swapped, the local files retired) |
+| 🟢 | [MonitorOnTheChassisDocs](outbox/MonitorOnTheChassisDocs.md) | 🟢 `closed` 2026-12-26, docs only, beside kol-hardware 0.16.0 | none |
+| 🟢 | MonitorMiddleHits | 🟢 `closed` 2026-12-26, kol-hardware 0.16.0, kol-component 0.466.0, kol-theme 0.307.0 | none (not taken, on his word: the Stage is a plain frame and the Field is local) |
+| 🟢 | ChassisPartGapsFromMonitor | 🟢 `closed` 2026-12-26, kol-component 0.466.0 | none (all three in; `tabs` not needed on Create) |
 | 🔵 | [AppCardMeta](outbox/AppCardMeta.md) | 🔵 `filed` 2026-10-23 | none until it returns — then bump and check `meta` draws |
 | 🟢 | [ShortcutsOverlayCategories](outbox/ShortcutsOverlayCategories.md) | 🟢 `closed` 2026-10-18 — **kol-component 0.272.0 · kol-shell 0.69.0** | none — adopted 2026-10-18 |
 | 🟢 | [SignalIconsFromMonitor](outbox/SignalIconsFromMonitor.md) | 🟢 `closed` 2026-10-18 — **kol-icons 0.40.0** | 📌 video-off missing in kol-icons; then retire src/icons/ |
@@ -122,6 +149,23 @@ All went to **kol-ds-ui** — `~/dev/projects/kol-ds-ui/lobby/INDEX.md`.
 
 | Date | Event |
 |---|---|
+| 2026-12-28 | 🔵 **`FileTableColumnsAsData` filed to kol-ds-ui**: fileTable takes its columns as data, and draws Active in file |
+| 2026-12-28 | 🔵 **`DocsArticleRailsControlled` filed to kol-ds-ui**: docsArticle lets the app hold its rails and its folders |
+| 2026-12-28 | 🔵 **`FloatingResizeFromEdges` filed to kol-ds-ui**: a floating frame resizes from any edge or corner, with no grip |
+| 2026-12-28 | 🟢 **`FileTableColumnsAsData`, `DocsArticleRailsControlled` and `FloatingResizeFromEdges` taken in**: kol-component 0.470.0, kol-shell 0.186.0, kol-theme 0.310.0 (plan 28) |
+| 2026-12-25 | 🔵 **`TabsRowStackedLeaves` filed from kol-ds-ui**: TabsRow loses its stacked look; one dev page here shows it |
+| 2026-12-19 | 🔵 **`KolRelease1217-monitor` amended from kol-ds-ui**: the Button release, its new names and the uses here |
+| 2026-12-17 | 🔵 **`KolRelease1217-monitor` filed from kol-ds-ui**: move to the 2026-12-17 KOL release |
+| 2026-12-16 | 🔵 **`OldColourNames-monitor` filed from kol-ds-ui**: off the old colour names, on kol-theme 0.295.0 and kol-component 0.455.0 |
+| 2026-12-15 | 🔵 **`OneSearch` filed from kol-ds-ui**: ⌘K on the one search |
+| 2026-12-13 | 🔵 **`ToneGreyFaintToPrimary` filed from kol-ds-ui**: write `tone="primary"` where `tone="grey"` stands |
+| 2026-12-13 | 🔵 **`OldNamesIconMenuRow` filed from kol-ds-ui**: move off the old names Icon, MenuDropdownItem |
+| 2026-12-05 | **`IdentityMarksMoveToKolIdentity` noted from kol-ds-ui**: the window is closed, kol-icons 0.81.0 has no identity set; the icons script switch with the next kol-icons bump |
+| 2026-12-05 | **`IdentityMarksMoveToKolIdentity` filed from kol-ds-ui**, the identity marks move to `@kolkrabbi/kol-identity`; the icons script to switch before 2027-01-04 |
+| 2026-10-28 | **`FloatingFromHardware` closed** — Stage on kol-hardware's `useFloating`, local hook retired |
+| 2026-10-28 | **`FloatingFromHardware` filed from kol-ds-ui** — useFloating from kol-hardware |
+| 2026-10-28 | **`IdentitySetFromPackage` closed** — icons from kol-icons, `generate-icons.mjs` + sharp retired, PNGs pixel-identical |
+| 2026-10-28 | **`IdentitySetFromPackage` filed from kol-ds-ui** — icons from kol-icons `identity/monitor/`, the generator retires |
 | 2026-10-25 | **`RailRolesOnMonitor` closed** — modules out of the nav rail, the rails on `Rail role`, H · P · E on `useRailKey` |
 | 2026-10-25 | **`RailRolesOnMonitor` filed from kol-ds-ui** — the modules out of the nav rail; the rails onto `Rail role` on the bump |
 | 2026-10-23 | **`MonitorLibraryOnAppPreset` closed** — Library on `preset="app"`, App card Dev tab; `AppCardMeta` filed into kol-ds-ui |
@@ -203,3 +247,31 @@ All went to **kol-ds-ui** — `~/dev/projects/kol-ds-ui/lobby/INDEX.md`.
 | 2026-10-22 | **`save-patch-does-not-work` closed** — plan 15 W1, verified round-trip in Playwright |
 | 2026-10-22 | **`OverscrollNone` filed into kol-ds-ui** — pages bounce; one rule in kol-theme |
 | 2026-10-22 | **`OverscrollNone` returned · adopted** — kol-theme 0.180.0; `html { overscroll-behavior: none; }` in the built CSS |
+| 2026-12-25 | **`TabsRowStackedLeaves` closed** → **kol-component@0.464.0**. The MobileTabBar specimen is out of src/pages/dev/TabStyles.jsx, so nothing here draws TabsRow's stacked look. The old file is in _local/retired/001-tabstyles-mobile-tab-bar/. kol-monitor stays on kol-component ^0.308.0; no bump was needed for this. |
+| 2026-12-26 | **Five tickets closed after the 2026-12-25 bump** (plan 19): `KolRelease1217-monitor`, `OldColourNames-monitor`, `ToneGreyFaintToPrimary`, `OldNamesIconMenuRow`, `IdentityMarksMoveToKolIdentity`. `OneSearch` read, not built. Seven October receipts settled to no remainder |
+| 2026-12-26 | **`CoreLacksAppAndUiType` filed into kol-ds-ui**: `kol-theme/core` lacks the app and UI type classes; monitor imports them by name until it returns |
+| 2026-12-26 | **`CoreLacksAppAndUiType` returned**: kol-theme 0.306.3; owed here: bump and take the two type imports out |
+| 2026-12-26 | **`CoreLacksAppAndUiType` returned and adopted**: kol-theme 0.306.3; the two type imports are out of `src/index.css`, labels and rail headings measured styled in light and dark |
+| 2026-12-26 | **`MagnetoFaceLostTooltips` filed into kol-ds-ui**: the kol-hardware Magneto face lacks the three hover hints the local panel had |
+| 2026-12-26 | **`SlitEchoScreenPushesJackRow` filed into kol-ds-ui**: the Slit-Echo face's screen pushes its jack row under the rail |
+| 2026-12-26 | **`KnobSeamDefaultSize` filed into kol-fxr**: its knob seam's default size is one step too big since kol-hardware 0.15 |
+| 2026-12-26 | **`OutputFrameAndToolDockFromKol` filed into kol-ds-ui**: the output frame and the tool dock are chrome and should ship from KOL; local copies here until it returns |
+| 2026-12-26 | **`MonitorOnTheChassisDocs` filed into kol-ds-ui**: kol-monitor stands on the Chassis and needs its page in `09-apps` and its column in the Chassis table |
+| 2026-12-26 | **`MonitorMiddleHits` filed into kol-ds-ui**: the middle check counts 140 hits in kol-monitor; the field's outline parts and the other looks need a home in KOL |
+| 2026-12-26 | **`ChassisPartGapsFromMonitor` filed into kol-ds-ui**: `RailFile` has no pictures section; `RailModules` takes no drag and cannot hide its Edit tab |
+| 2026-12-26 | 🟢 **`OneSearch` closed**: the frame's ⌘K and the add-module picker are both on kol-search; 392 queries lose nothing |
+| 2026-12-26 | **`MagnetoFaceLostTooltips` returned**: kol-hardware 0.16.0 |
+| 2026-12-26 | **`SlitEchoScreenPushesJackRow` returned**: kol-hardware 0.16.0 |
+| 2026-12-26 | **`OutputFrameAndToolDockFromKol` returned**: kol-shell 0.182.0, kol-theme 0.307.0 |
+| 2026-12-26 | **`ChassisPartGapsFromMonitor` returned**: kol-component 0.466.0 |
+| 2026-12-26 | **`MonitorMiddleHits` returned**: kol-hardware 0.16.0, kol-component 0.466.0, kol-theme 0.307.0 |
+| 2026-12-26 | **`MonitorOnTheChassisDocs` returned**: docs only, beside kol-hardware 0.16.0 |
+| 2026-12-26 | **`WindowSignInPasswordInClear` returned**: kol-shell 0.182.0 |
+| 2026-12-27 | **`StyleSplitColoursAndType` filed** to kol-ds-ui: split the style into colours and type |
+| 2026-12-27 | **`RailSwitcherFocusRingClipped` filed** to kol-ds-ui: the switcher's focus ring is cut at the sides |
+| 2026-12-27 | **`RailRackWithoutView` filed** to kol-ds-ui: leave the View section out of RailRack |
+| 2026-12-27 | **`PatchTableRowActionOverlap` filed** to kol-ds-ui; `RailRackWithoutView` widened to ask that the app owns its Rails' content |
+| 2026-12-27 | **`FloatingPartsWithGrip` filed** to kol-ds-ui: a visible resize grip, OutputFrame and FpsChip movable |
+| 2026-12-27 | **`ModuleFaceSliderTracksAndLabelGap` filed** to kol-ds-ui: sequencer and console sliders in outline, the gap under icon buttons |
+| 2026-12-27 | **Seven returned receipts squared**: `MagnetoFaceLostTooltips`, `SlitEchoScreenPushesJackRow` and `WindowSignInPasswordInClear` checked in a browser; `OutputFrameAndToolDockFromKol`, `ChassisPartGapsFromMonitor` and `CoreLacksAppAndUiType` were already in the code; `MonitorMiddleHits` not taken on his word. Remainder here: none on all seven |
+| 2026-12-27 | **Six returned receipts squared**: the five packages bumped (component 0.467.0, framework 0.93.0, hardware 0.17.0, shell 0.183.0, theme 0.308.0); `FloatingPartsWithGrip`, `RailRackWithoutView` and `StyleSplitColoursAndType` built and checked in a browser on Rack and Field; the other three were bump only. Remainder here: none on all six |

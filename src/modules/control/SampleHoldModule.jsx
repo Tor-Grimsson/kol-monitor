@@ -1,36 +1,35 @@
 // SampleHoldModule — sample & hold with slew
 // 6HP
+// The face is KOL's `ModuleSampleHold` (kol-hardware; kol-ds-ui plan-2026-12-09-fxr-forks-home 4.4); the engine, state and
+// wiring are this repo's.
 
 import { useState, useRef } from 'react'
 import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import { scalar, readScalar } from '../../hooks/signals'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import Knob from '../parametric/Knob'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
+import JackSocket from '../utility/JackSocket'
+import { ModuleSampleHold } from '@kolkrabbi/kol-hardware'
 
-function SampleHoldPanel({ smooth, enabled, onToggle, onSmoothChange, id, inConnected, inRef, trigConnected, trigRef, outRef }) {
+function SampleHoldPanel({ enabled, onToggle, ...face }) {
   return (
     <Module label="S&H" enabled={enabled} onToggle={onToggle}>
-      <div style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'center',
-        justifyContent: 'space-between', height: '100%', padding: '4px 0',
-      }}>
-        <Knob value={smooth} onChange={onSmoothChange} label="slew" />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <LabeledJack type="in" port="in" moduleId={id} active={inConnected} signalRef={inRef} label="in" />
-          <LabeledJack type="in" port="trig" moduleId={id} active={trigConnected} signalRef={trigRef} label="trig" />
-          <div className="bg-fg-08" style={{ width: 1, height: 16 }} />
-          <LabeledJack type="out" port="out" moduleId={id} signalRef={outRef} label="out" />
-        </div>
-      </div>
+      <ModuleSampleHold jack={JackSocket} {...face} />
     </Module>
   )
 }
 
-export default function SampleHoldModule({ id = 'sh1', init, preview }) {
-  if (preview) return <SampleHoldPanel smooth={0} enabled={false} onToggle={() => {}} onSmoothChange={() => {}} id={id} inConnected={false} inRef={{ current: null }} trigConnected={false} trigRef={{ current: null }} outRef={{ current: null }} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function SampleHoldModule(props) {
+  return props.preview ? <SampleHoldModulePreview {...props} /> : <SampleHoldModuleLive {...props} />
+}
+
+function SampleHoldModulePreview({ id = 'sh1' }) {
+  return <SampleHoldPanel smooth={0} enabled={false} onToggle={() => {}} onSmoothChange={() => {}} id={id} inConnected={false} inRef={{ current: null }} trigConnected={false} trigRef={{ current: null }} outRef={{ current: null }} />
+}
+
+function SampleHoldModuleLive({ id = 'sh1', init }) {
 
   const [smooth, setSmooth] = useState(init?.smooth ?? 0)
   const [enabled, setEnabled] = useModuleEnabled()
@@ -78,7 +77,7 @@ export default function SampleHoldModule({ id = 'sh1', init, preview }) {
       if (sm === 0) {
         currentRef.current = target
       } else {
-        const rate = dt * (10 - sm / 10)
+        const rate = dt * Math.max(0.1, 10 - sm / 10) // at 100 it is slow, not frozen
         const diff = target - currentRef.current
         currentRef.current += diff * Math.min(1, rate)
       }

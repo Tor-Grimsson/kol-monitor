@@ -30,5 +30,12 @@ assert.deepEqual(mergeLibrary([], [row(save('z', 1), 2, true)]).next, [])
   assert.equal(next[0].name, 'remote')
   assert.equal(pushes.length, 0)
 }
+// a star is newer than the save it sits on: it is pushed, and the saved time stays (plan 28, 5.1)
+{
+  const { next, pushes } = mergeLibrary([{ ...save('a', 3), starred: true, starredAt: 8 }], [row(save('a', 3))])
+  assert.equal(next[0].starred, true)
+  assert.equal(next[0].savedAt, 3)
+  assert.deepEqual(pushes.map((i) => i.id), ['a'])
+}
 
 console.log('check-library-merge: ok')

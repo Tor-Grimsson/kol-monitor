@@ -15,7 +15,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import { getSaved, replaceSaved, seedLibrary, STARTERS } from './useLibraryStore'
-import { mergeLibrary } from './mergeLibrary'
+import { mergeLibrary, stampOf } from './mergeLibrary'
 
 const SESSION_KEY = 'kol.monitor.library-session'
 const SEEDED_KEY = 'kol.monitor.seeded'
@@ -90,7 +90,7 @@ export async function signInLibrary(password) {
 
   const { next, pushes } = mergeLibrary(getSaved(), rows)
   replaceSaved(next)
-  for (const i of pushes) quiet(api.put(i.id, i.kind, i.name, i, i.savedAt ?? Date.now()))
+  for (const i of pushes) quiet(api.put(i.id, i.kind, i.name, i, stampOf(i) || Date.now()))
 
   session = { api }
   seedFirstFiles()
@@ -102,5 +102,5 @@ export async function signInLibrary(password) {
 export function signOutLibrary() { store(null); if (!session) return; session = null; emit() }
 
 /* the store's two verbs call these after the local write */
-export function pushSave(item) { if (session) quiet(session.api.put(item.id, item.kind, item.name, item, item.savedAt)) }
+export function pushSave(item) { if (session) quiet(session.api.put(item.id, item.kind, item.name, item, stampOf(item))) }
 export function pushRemove(id) { if (session) quiet(session.api.remove(id)) }

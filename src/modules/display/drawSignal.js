@@ -3,6 +3,7 @@
 
 // .js extension so bare node can load this module too (scripts/check-drawsignal-alpha.mjs)
 import { PEN_DEFAULTS } from '../../hooks/signals.js'
+import { present } from '../../raster/engine/engine.js'
 
 // inks: canvas — signal defaults drawn on a screen, not chrome on the panel
 const SCOPE_COLOR = '#2ecc71' // inks: canvas
@@ -366,8 +367,24 @@ function drawPointsLofi(ctx, signal, x, y, w, h, p) {
 
 // Dispatch: auto-detect signal type and draw with pen style
 // bipolar: render scalar traces with zero at middle (val=-100 bottom, val=+100 top)
+// Raster: the engine draws the frame to its own canvas and that is drawn here, to cover the box (plan 23, 1.3).
+// One copy per display. `signal.opacity` is the Console's level, as on points.
+export function drawRaster(ctx, signal, x, y, w, h, small = false) {
+  // `small` (plan 26, 4.1): the whole picture, drawn down to w by h on the card first; for a module that reads it
+  if (small) { const c = present(signal.value, w, h); if (c) ctx.drawImage(c, 0, c.height - h, w, h, x, y, w, h); return }
+  const from = present(signal.value)
+  if (!from) return
+  const k = Math.max(w / from.width, h / from.height)
+  const sw = w / k, sh = h / k
+  const alpha = ctx.globalAlpha
+  if (signal.opacity != null) ctx.globalAlpha = alpha * signal.opacity
+  ctx.drawImage(from, (from.width - sw) / 2, (from.height - sh) / 2, sw, sh, x, y, w, h)
+  ctx.globalAlpha = alpha
+}
+
 export function drawSignal(ctx, signal, x, y, w, h, history, writeIdx, bufLen, penSignal, bipolar = false) {
   if (!signal) return
+  if (signal.type === 'raster') { drawRaster(ctx, signal, x, y, w, h); return }
   const p = penSignal?.type === 'pen' ? penSignal.value : PEN_DEFAULTS
   const lo = p.lofi > 50
   if (signal.type === 'scalar') {

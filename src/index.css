@@ -12,7 +12,6 @@
 @import "@kolkrabbi/kol-theme/kol-sources.css";
 @import "./styles/kol-typography-mono.css";
 @import "./styles/monitor-overrides.css";
-@import "./styles/components.css";
 
 :root {
   --sidebar-width: 18rem;
@@ -32,6 +31,15 @@ html, body {
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+/* a scrolling column keeps its scroll at its ends (plan 28, 5.10): the rails, the docs text, the lists. KOL draws them,
+   so one rule. Under 768 they stand inside one scrolling page and have to hand their scroll on to it. */
+@media (min-width: 768px) {
+  [data-rail-body], [data-reader-text], [data-file-grid], [data-file-list] {
+    overscroll-behavior: contain;
+  }
 }
 
 input, textarea, [contenteditable="true"], [contenteditable=""] {

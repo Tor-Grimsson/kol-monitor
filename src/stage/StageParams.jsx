@@ -8,18 +8,24 @@
 // would. And it draws that set as a module panel: `ModuleFrame` + one vertical `Fader` per mark under its label,
 // the Console's channel-strip shape.
 //
+// Docked it stands last in the module row and moves with it; floating, `onGrab` is set and its name bar is what it is
+// dragged by. A press on a fader is the fader's alone in both.
+//
 // MARKING lives in the stage settings Rail (`MarkList`, below): it reads the LIVE REGISTRY — every module descriptor
 // carries its declared `inputs`, and the ones tagged `cv` are exactly the parameters a fader can reach. Nothing is
 // enumerated per module — a new module's CV inputs appear in the list the moment it is in the patch.
 
 import { useEffect, useRef, useState } from 'react'
-import { LabeledControlSection, SettingsRow, SettingsSwitch } from '@kolkrabbi/kol-component/organisms/SettingsPanel'
+import { LabeledControlSection } from '@kolkrabbi/kol-component/organisms/SettingsPanel'
+import LabeledControl from '@kolkrabbi/kol-component/molecules/LabeledControl'
+import Switch from '@kolkrabbi/kol-component/atoms/Switch'
+import { TabsRow } from '@kolkrabbi/kol-component'
 import { useModuleRegistry } from '../hooks/useModuleRegistry.jsx'
 import { scalar } from '../hooks/signals'
 import { MODULE_DEFS } from '../modules/registry'
 import { STAGE_CV_ID } from '../data/stages'
 import { hpToPx, ROW_HEIGHT } from '../modules/utility/eurorack'
-import ModuleFrame from '../modules/utility/ModuleFrame.jsx'
+import { ModuleFrame } from '@kolkrabbi/kol-hardware'
 import Fader from '../modules/parametric/Fader.jsx'
 
 const markKey = (m) => `${m.module}.${m.port}`
@@ -27,13 +33,13 @@ const markKey = (m) => `${m.module}.${m.port}`
 /* one fader is 2HP; the panel never narrower than 4HP */
 const FADER_HP = 2
 
-export default function StageParams({ marks }) {
+export default function StageParams({ marks, valuesRef, onGrab, size }) {
   const registry = useModuleRegistry()
-  const [values, setValues] = useState({})
+  const [values, setValues] = useState(() => valuesRef.current)
 
   const marksRef = useRef(marks)
   marksRef.current = marks
-  const valuesRef = useRef(values)
+  /* the page's ref: docking moves this module to another place in the tree, and the faders keep their values */
   valuesRef.current = values
 
   // One headless module with one output per mark. Re-registers when the mark
@@ -57,11 +63,12 @@ export default function StageParams({ marks }) {
       },
     })
     return () => registry.unregister(STAGE_CV_ID)
-  }, [registry, marks])
+  }, [registry, marks, valuesRef])
 
   if (marks.length === 0) return null
   return (
-    <div data-stage-cv style={{ width: hpToPx(Math.max(4, marks.length * FADER_HP)), height: ROW_HEIGHT['3u'] }}>
+    <div data-stage-cv className="relative shrink-0" style={{ width: size?.width ?? hpToPx(Math.max(4, marks.length * FADER_HP)), height: size?.height ?? ROW_HEIGHT['3u'] }}>
+      {onGrab && <div data-stage-cv-bar onPointerDown={onGrab} className="absolute inset-x-0 top-0 z-10 h-8 cursor-grab touch-none" />}
       <ModuleFrame label="stage cv">
         <div className="flex h-full justify-around">
           {marks.map(m => (
@@ -88,6 +95,11 @@ export default function StageParams({ marks }) {
 /* THE MARK LIST — every CV input in the patch, one switch each, grouped by module, for the stage settings Rail */
 export function MarkList({ marks, onMarks, rows }) {
   const registry = useModuleRegistry()
+  /* the Rail is open while the patch loads: the modules register after this render, so read them once more */
+  const [, reread] = useState(0)
+  /* one module's parameters at a time, the modules as tabs (his word 2026-12-27), so the Rail does not scroll */
+  const [tab, setTab] = useState(null)
+  useEffect(() => { reread(n => n + 1) }, [rows])
   const groups = []
   for (const row of rows) {
     for (const mod of row.modules) {
@@ -102,13 +114,16 @@ export function MarkList({ marks, onMarks, rows }) {
     const k = markKey(cand)
     onMarks(marks.some(m => markKey(m) === k) ? marks.filter(m => markKey(m) !== k) : [...marks, cand])
   }
-  return groups.map(g => (
-    <LabeledControlSection key={g.id} label={g.label}>
+  const g = groups.find((x) => x.id === tab) ?? groups[0]
+  if (!g) return null
+  return (
+    <LabeledControlSection variant="editor" label="Mark parameters">
+      <TabsRow variant="chip" size="xs" ariaLabel="Modules" value={g.id} onChange={setTab} tabs={groups.map((x) => ({ id: x.id, label: x.label }))} />
       {g.ports.map(c => (
-        <SettingsRow key={markKey(c)} label={c.port}>
-          <SettingsSwitch on={marks.some(m => markKey(m) === markKey(c))} onChange={() => toggle(c)} label={c.label} />
-        </SettingsRow>
+        <LabeledControl key={markKey(c)} label={c.port} align="end" labelWidth={120}>
+          <Switch size="xs" checked={marks.some(m => markKey(m) === markKey(c))} onChange={() => toggle(c)} aria-label={c.label} />
+        </LabeledControl>
       ))}
     </LabeledControlSection>
-  ))
+  )
 }

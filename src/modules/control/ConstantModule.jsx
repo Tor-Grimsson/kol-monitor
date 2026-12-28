@@ -1,44 +1,35 @@
 // ConstantModule — test source, outputs a fixed scalar value
 // 4HP 1U, one knob, one output jack
+// The face is KOL's `ModuleConstant` (kol-hardware; kol-ds-ui plan-2026-12-09-fxr-forks-home 4.4); the engine, state and
+// wiring are this repo's.
 
+import Face from '../../field/Face.jsx'
 import { useState, useRef } from 'react'
 import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import { scalar } from '../../hooks/signals'
 import Module from '../utility/Module'
 import JackSocket from '../utility/JackSocket'
-import Knob from '../parametric/Knob'
+import { ModuleConstant } from '@kolkrabbi/kol-hardware'
 
-function ConstantPanel({ value, enabled, onToggle, onValueChange, id, outputRef }) {
+function ConstantPanel({ enabled, onToggle, ...face }) {
   return (
     <Module label="Const" enabled={enabled} onToggle={onToggle} u={1}>
-      <div style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        height: '100%',
-        padding: '4px 0',
-      }}>
-
-        {/* Knob */}
-        <Knob value={value} onChange={onValueChange} />
-
-        {/* Output jack */}
-        <JackSocket
-          type="out"
-          port="value"
-          moduleId={id}
-          signalRef={outputRef}
-          label="out"
-        />
-      </div>
+      <Face type="constant" hardware={ModuleConstant} jack={JackSocket} {...face} />
     </Module>
   )
 }
 
-export default function ConstantModule({ id = 'const1', init, preview }) {
-  if (preview) return <ConstantPanel value={50} enabled={false} onToggle={() => {}} onValueChange={() => {}} id={id} outputRef={{ current: null }} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function ConstantModule(props) {
+  return props.preview ? <ConstantModulePreview {...props} /> : <ConstantModuleLive {...props} />
+}
+
+function ConstantModulePreview({ id = 'const1' }) {
+  return <ConstantPanel value={50} enabled={false} onToggle={() => {}} onValueChange={() => {}} id={id} outputRef={{ current: null }} />
+}
+
+function ConstantModuleLive({ id = 'const1', init }) {
 
   const [value, setValue] = useState(init?.value ?? 50)
   const [enabled, setEnabled] = useModuleEnabled()

@@ -1,72 +1,41 @@
 // OutputModule — composited multi-layer display
 // 16HP, 4 layered inputs, background brightness, pen input for style
+// The face is KOL's `ModuleOutput` (kol-hardware; kol-ds-ui plan-2026-12-09-fxr-forks-home 4.4); the engine, state and
+// wiring are this repo's.
 
+import Face from '../../field/Face.jsx'
 import { useRef, useState } from 'react'
 import { useCanvasLoop } from '../../hooks/useCanvasLoop'
 import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import Knob from '../parametric/Knob'
-import Divider from '@kolkrabbi/kol-component/atoms/Divider'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
 import { drawSignal } from './drawSignal'
+import JackSocket from '../utility/JackSocket'
+import { ModuleOutput } from '@kolkrabbi/kol-hardware'
 
 const BUF_LEN = 128
 const CHANNELS = ['a', 'b', 'c', 'd']
 
-function OutputPanel({ canvasRef, bg, trails, enabled, onToggle, onBgChange, onTrailsChange, id, connected, inputRefs, penConnected, penRef, bgConnected, bgInRef }) {
+function OutputPanel({ enabled, onToggle, ...face }) {
   return (
     <Module label="Out" enabled={enabled} onToggle={onToggle}>
-      <div style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        gap: 4,
-      }}>
-
-        <canvas
-          data-output-canvas
-          ref={canvasRef}
-          width={240}
-          height={140}
-          style={{
-            flex: 1,
-            width: '100%',
-            borderRadius: 2,
-            border: '1px solid var(--kol-fg-08)',
-          }}
-        />
-
-        <div style={{ display: 'flex', alignItems: 'stretch', justifyContent: 'center', gap: 6 }}>
-          <LabeledJack type="in" port="bg" moduleId={id} active={bgConnected} signalRef={bgInRef} label="cv" size="sm" />
-          <Knob value={bg} onChange={onBgChange} label="bg" />
-          <Knob value={trails} onChange={onTrailsChange} label="trails" />
-          <Divider variant="vertical" height="fill" className="py-1.5" />
-          {CHANNELS.map(ch => (
-            <LabeledJack
-              key={ch}
-              type="in"
-              port={ch}
-              moduleId={id}
-              active={connected[ch]}
-              signalRef={{ get current() { return inputRefs.current[ch] } }}
-              label={ch}
-            />
-          ))}
-          <Divider variant="vertical" height="fill" className="py-1.5" />
-          <LabeledJack type="in" port="pen" moduleId={id} active={penConnected} signalRef={penRef} label="pen" size="sm" />
-        </div>
-      </div>
+      <Face type="output" hardware={ModuleOutput} jack={JackSocket} {...face} />
     </Module>
   )
 }
 
-export default function OutputModule({ id = 'out1', init, preview }) {
-  if (preview) {
-    const dummyInputRefs = { current: { a: null, b: null, c: null, d: null } }
-    return <OutputPanel canvasRef={{ current: null }} bg={0} trails={0} enabled={false} onToggle={() => {}} onBgChange={() => {}} onTrailsChange={() => {}} id={id} connected={{ a: false, b: false, c: false, d: false }} inputRefs={dummyInputRefs} penConnected={false} penRef={{ current: null }} bgConnected={false} bgInRef={{ current: null }} />
-  }
+/* the preview and the live module are two components, so no hook follows a return */
+export default function OutputModule(props) {
+  return props.preview ? <OutputModulePreview {...props} /> : <OutputModuleLive {...props} />
+}
+
+function OutputModulePreview({ id = 'out1' }) {
+  const dummyInputRefs = { current: { a: null, b: null, c: null, d: null } }
+  return <OutputPanel canvasRef={{ current: null }} bg={0} trails={0} enabled={false} onToggle={() => {}} onBgChange={() => {}} onTrailsChange={() => {}} id={id} connected={{ a: false, b: false, c: false, d: false }} inputRefs={dummyInputRefs} penConnected={false} penRef={{ current: null }} bgConnected={false} bgInRef={{ current: null }} />
+}
+
+function OutputModuleLive({ id = 'out1', init }) {
 
   const canvasRef = useRef(null)
   const [bg, setBg] = useState(init?.bg ?? 0)
@@ -107,10 +76,10 @@ export default function OutputModule({ id = 'out1', init, preview }) {
     id,
     stateRef: saveStateRef,
     inputs: {
-      a: { type: 'any' },
-      b: { type: 'any' },
-      c: { type: 'any' },
-      d: { type: 'any' },
+      a: { type: 'any', raster: true },
+      b: { type: 'any', raster: true },
+      c: { type: 'any', raster: true },
+      d: { type: 'any', raster: true },
       pen: { type: 'pen' },
       bg: { type: 'scalar', cv: 'offset' },
     },

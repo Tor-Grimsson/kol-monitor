@@ -1,4 +1,5 @@
-// RuttEtraModule — scan processor (Rutt/Etra 1972, the Vasulka instrument).
+// RuttEtraModule — the module named Relief on the face (plan 26, 4.2; the type and this file keep the name).
+// Scan processor (Rutt/Etra 1972, the Vasulka instrument).
 // Luminance displaces scanlines vertically: bright areas push their line up.
 // CHAINABLE: any signal in → displaced scanline POINTS out. The internal
 // low-res rasterize + luma sample is an implementation detail (ARCHITECTURE
@@ -11,36 +12,32 @@ import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import { points, readCv } from '../../hooks/signals'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import CvKnob from '../parametric/CvKnob'
-import Knob from '../parametric/Knob'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
-import { drawSignal } from '../display/drawSignal'
+import { drawRaster, drawSignal } from '../display/drawSignal'
+import { ModuleRuttEtra } from '@kolkrabbi/kol-hardware'
+import { KIT } from './kit'
 
 const COLS = 64
 const DUMMY_HIST = new Float32Array(2)
 
-function RuttEtraPanel({ amt, res, gain, enabled, onToggle, onAmt, onRes, onGain, id, inConn, inRef, amtConn, amtRef, outRef }) {
+function RuttEtraPanel({ enabled, onToggle, ...face }) {
   return (
-    <Module label="Rutt/Etra" enabled={enabled} onToggle={onToggle}>
-      <div style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'center',
-        justifyContent: 'space-between', height: '100%', padding: '6px 0',
-      }}>
-        <CvKnob port="amt" moduleId={id} active={amtConn} signalRef={amtRef} value={amt} onChange={onAmt} label="amt" />
-        <Knob value={res} onChange={onRes} label="lines" />
-        <Knob value={gain} onChange={onGain} label="gain" />
-        <div style={{ display: 'flex', gap: 8 }}>
-          <LabeledJack type="in" port="in" moduleId={id} active={inConn} signalRef={inRef} label="in" />
-          <LabeledJack type="out" port="out" moduleId={id} signalRef={outRef} label="out" />
-        </div>
-      </div>
+    <Module label="Relief" enabled={enabled} onToggle={onToggle}>
+      <ModuleRuttEtra {...face} {...KIT} />
     </Module>
   )
 }
 
-export default function RuttEtraModule({ id = 'rutt1', init, preview }) {
-  if (preview) return <RuttEtraPanel amt={50} res={40} gain={50} enabled={false} onToggle={() => {}} onAmt={() => {}} onRes={() => {}} onGain={() => {}} id={id} inConn={false} inRef={{ current: null }} amtConn={false} amtRef={{ current: null }} outRef={{ current: null }} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function RuttEtraModule(props) {
+  return props.preview ? <RuttEtraModulePreview {...props} /> : <RuttEtraModuleLive {...props} />
+}
+
+function RuttEtraModulePreview({ id = 'rutt1' }) {
+  return <RuttEtraPanel amt={50} res={40} gain={50} enabled={false} onToggle={() => {}} onAmt={() => {}} onRes={() => {}} onGain={() => {}} id={id} inConn={false} inRef={{ current: null }} amtConn={false} amtRef={{ current: null }} outRef={{ current: null }} />
+}
+
+function RuttEtraModuleLive({ id = 'rutt1', init }) {
 
   const [amt, setAmt] = useState(init?.amt ?? 50)
   const [res, setRes] = useState(init?.res ?? 40)
@@ -71,7 +68,7 @@ export default function RuttEtraModule({ id = 'rutt1', init, preview }) {
     id,
     stateRef: saveStateRef,
     inputs: {
-      in: { type: 'any' },
+      in: { type: 'any', raster: true }, // a picture too (plan 26, 4.1)
       amt: { type: 'scalar', cv: 'offset' },
     },
     outputs: { out: { type: 'points' } },
@@ -90,7 +87,14 @@ export default function RuttEtraModule({ id = 'rutt1', init, preview }) {
       const sctx = sctxRef.current
       sctx.fillStyle = '#000'
       sctx.fillRect(0, 0, COLS, rows)
-      drawSignal(sctx, inputs.in, 0, 0, COLS, rows, DUMMY_HIST, 0, DUMMY_HIST.length, null)
+      // A picture is the one thing this module takes off the graphics card (ARCHITECTURE §1): it is drawn down to
+      // COLS by rows there, and only those pixels are read.
+      if (inputs.in.type === 'raster') drawRaster(sctx, inputs.in, 0, 0, COLS, rows, true)
+      else {
+        // a number is drawn from its history, so its history is the number itself
+        if (inputs.in.type === 'scalar') DUMMY_HIST.fill(inputs.in.value)
+        drawSignal(sctx, inputs.in, 0, 0, COLS, rows, DUMMY_HIST, 0, DUMMY_HIST.length, null)
+      }
       const img = sctx.getImageData(0, 0, COLS, rows).data
 
       const amtVal = readCv(amtInRef.current, amtRef.current) / 100

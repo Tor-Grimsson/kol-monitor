@@ -6,57 +6,30 @@ import { useState, useRef } from 'react'
 import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModuleBypass } from '../../hooks/useModuleBypass.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
-import { points, readScalar, readCv } from '../../hooks/signals'
+import { points, readCv } from '../../hooks/signals'
 import Module from '../utility/Module'
-import JackSocket from '../utility/JackSocket'
-import LabeledJack from '../parametric/LabeledJack'
-import Knob from '../parametric/Knob'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
+import { ModuleTransform } from '@kolkrabbi/kol-hardware'
+import { KIT } from './kit'
 
-function TransformPanel({ posX, posY, scale, rotX, rotY, rotZ, enabled, onToggle, bypass, onBypass, onPosXChange, onPosYChange, onScaleChange, onRotXChange, onRotYChange, onRotZChange, id, inConn, inRef, xConn, xInRef, yConn, yInRef, sConn, sInRef, rxConn, rxInRef, ryConn, ryInRef, rzConn, rzInRef, outRef }) {
-  const rowStyle = { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, width: '100%', padding: '0 2px' }
-
+function TransformPanel({ enabled, onToggle, bypass, onBypass, ...face }) {
   return (
-    <Module label="Xform" enabled={enabled} onToggle={onToggle} bypass={bypass} onBypass={onBypass}>
-      <div style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'center',
-        justifyContent: 'space-between', height: '100%', padding: '4px 0',
-      }}>
-        <div style={rowStyle}>
-          <JackSocket type="in" port="x" moduleId={id} active={xConn} signalRef={xInRef} size="sm" />
-          <Knob value={posX} onChange={onPosXChange} label="x" />
-        </div>
-        <div style={rowStyle}>
-          <JackSocket type="in" port="y" moduleId={id} active={yConn} signalRef={yInRef} size="sm" />
-          <Knob value={posY} onChange={onPosYChange} label="y" />
-        </div>
-        <div style={rowStyle}>
-          <JackSocket type="in" port="s" moduleId={id} active={sConn} signalRef={sInRef} size="sm" />
-          <Knob value={scale} onChange={onScaleChange} label="scl" />
-        </div>
-        <div style={rowStyle}>
-          <JackSocket type="in" port="rx" moduleId={id} active={rxConn} signalRef={rxInRef} size="sm" />
-          <Knob value={rotX} onChange={onRotXChange} label="rX" />
-        </div>
-        <div style={rowStyle}>
-          <JackSocket type="in" port="ry" moduleId={id} active={ryConn} signalRef={ryInRef} size="sm" />
-          <Knob value={rotY} onChange={onRotYChange} label="rY" />
-        </div>
-        <div style={rowStyle}>
-          <JackSocket type="in" port="rz" moduleId={id} active={rzConn} signalRef={rzInRef} size="sm" />
-          <Knob value={rotZ} onChange={onRotZChange} label="rZ" />
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <LabeledJack type="in" port="in" moduleId={id} active={inConn} signalRef={inRef} label="in" />
-          <LabeledJack type="out" port="out" moduleId={id} signalRef={outRef} label="out" />
-        </div>
-      </div>
+    <Module label="Trans" enabled={enabled} onToggle={onToggle} bypass={bypass} onBypass={onBypass}>
+      <ModuleTransform {...face} {...KIT} />
     </Module>
   )
 }
 
-export default function TransformModule({ id = 'xfm1', init, preview }) {
-  if (preview) return <TransformPanel posX={50} posY={50} scale={50} rotX={0} rotY={0} rotZ={0} enabled={false} onToggle={() => {}} onPosXChange={() => {}} onPosYChange={() => {}} onScaleChange={() => {}} onRotXChange={() => {}} onRotYChange={() => {}} onRotZChange={() => {}} id={id} inConn={false} inRef={{ current: null }} xConn={false} xInRef={{ current: null }} yConn={false} yInRef={{ current: null }} sConn={false} sInRef={{ current: null }} rxConn={false} rxInRef={{ current: null }} ryConn={false} ryInRef={{ current: null }} rzConn={false} rzInRef={{ current: null }} outRef={{ current: null }} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function TransformModule(props) {
+  return props.preview ? <TransformModulePreview {...props} /> : <TransformModuleLive {...props} />
+}
+
+function TransformModulePreview({ id = 'xfm1' }) {
+  return <TransformPanel posX={50} posY={50} scale={50} rotX={0} rotY={0} rotZ={0} enabled={false} onToggle={() => {}} onPosXChange={() => {}} onPosYChange={() => {}} onScaleChange={() => {}} onRotXChange={() => {}} onRotYChange={() => {}} onRotZChange={() => {}} id={id} inConn={false} inRef={{ current: null }} xConn={false} xInRef={{ current: null }} yConn={false} yInRef={{ current: null }} sConn={false} sInRef={{ current: null }} rxConn={false} rxInRef={{ current: null }} ryConn={false} ryInRef={{ current: null }} rzConn={false} rzInRef={{ current: null }} outRef={{ current: null }} />
+}
+
+function TransformModuleLive({ id = 'xfm1', init }) {
 
   const [posX, setPosX] = useState(init?.posX ?? 50)
   const [posY, setPosY] = useState(init?.posY ?? 50)
@@ -144,7 +117,7 @@ export default function TransformModule({ id = 'xfm1', init, preview }) {
       const cosZ = Math.cos(az), sinZ = Math.sin(az)
 
       const srcPts = inputs.in.value
-      const transformed = srcPts.map(pt => {
+      const move = (pt) => {
         let cx = pt.x - 0.5
         let cy = pt.y - 0.5
         let cz = 0
@@ -168,7 +141,8 @@ export default function TransformModule({ id = 'xfm1', init, preview }) {
           x: x3 * pScale * s + 0.5 + tx * 0.5,
           y: y3 * pScale * s + 0.5 + ty * 0.5,
         }
-      })
+      }
+      const transformed = srcPts.map(move)
 
       const out = points(transformed, inputs.in.edges)
       // Preserve metadata from input signal
@@ -179,9 +153,9 @@ export default function TransformModule({ id = 'xfm1', init, preview }) {
       if (inputs.in.opacity != null) out.opacity = inputs.in.opacity
       if (inputs.in.color) out.color = inputs.in.color
       if (inputs.in.bg) out.bg = inputs.in.bg
-      // Pass-through upstream groups. Note: group points are NOT rotated/translated by
-      // Transform — a later pass could apply the same affine to each group.pts[] if desired.
-      if (inputs.in.groups) out.groups = inputs.in.groups
+      // groups (Magneto's heads, Reverb's copies) move with the shape, and Kaleido's copies go through
+      if (inputs.in.groups) out.groups = inputs.in.groups.map((g) => ({ ...g, pts: g.pts?.map(move) }))
+      if (inputs.in.instances) out.instances = inputs.in.instances
       outRef.current = out
       return { out }
     },

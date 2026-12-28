@@ -8,8 +8,13 @@
 // Persistence is the partial-alpha clear-fill from ARCHITECTURE §1, not a
 // shader. trails 0 = opaque wipe, 100 = never clears. Gamma-curved to match
 // the Output/Recorder trails knob.
+//
+// The ground is the theme's: idle, the screen is black in dark and white in light; under a playing signal it is black
+// in both, because the signals' default inks (drawSignal) are white and green.
 
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
+import { resolveCssColor } from '@kolkrabbi/kol-component'
+import { useTheme } from '@kolkrabbi/kol-framework'
 import { useCanvasLoop } from '../hooks/useCanvasLoop'
 import { useModuleRegistry } from '../hooks/useModuleRegistry.jsx'
 import { readScalar } from '../hooks/signals'
@@ -17,12 +22,7 @@ import { drawSignal } from '../modules/display/drawSignal'
 
 const BUF_LEN = 128
 
-const rgbOf = (hex) => {
-  const n = parseInt(hex.replace('#', ''), 16)
-  return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`
-}
-
-export default function StageCanvas({ tap, trails = 0, background = '#000000' }) {
+export default function StageCanvas({ tap, trails = 0 }) {
   const canvasRef = useRef(null)
   const { modulesRef } = useModuleRegistry()
   const historyRef = useRef(new Float32Array(BUF_LEN))
@@ -32,13 +32,15 @@ export default function StageCanvas({ tap, trails = 0, background = '#000000' })
   // over stale props (same rule modules follow for `process`).
   const tapRef = useRef(tap)
   tapRef.current = tap
-  const trailsRef = useRef(trails)
-  trailsRef.current = trails
-  const bgRef = useRef(rgbOf(background))
-  bgRef.current = rgbOf(background)
-  // Clear-fill string cached by (bg, trails) — it was a template + Math.pow
-  // per frame for a value that only changes on a knob (G2, fable-audit-2)
-  const fillRef = useRef({ bg: '', trails: -1, style: '' })
+  const wipeRef = useRef(1)
+  wipeRef.current = 1 - Math.pow(Math.max(0, Math.min(100, trails)) / 100, 0.3)
+  // The two grounds, read off the tokens when the theme changes, never per frame
+  const { theme } = useTheme()
+  const groundsRef = useRef({})
+  const lastGroundRef = useRef(null)
+  useLayoutEffect(() => {
+    groundsRef.current = { idle: resolveCssColor('var(--kol-surface-ab-split)'), playing: resolveCssColor('var(--kol-color-ab-black)') }
+  }, [theme])
 
   useCanvasLoop(canvasRef, () => {
     const canvas = canvasRef.current
@@ -47,23 +49,19 @@ export default function StageCanvas({ tap, trails = 0, background = '#000000' })
     const w = canvas.width
     const h = canvas.height
 
-    ctx.globalAlpha = 1
-    const fc = fillRef.current
-    if (fc.bg !== bgRef.current || fc.trails !== trailsRef.current) {
-      fc.bg = bgRef.current
-      fc.trails = trailsRef.current
-      const a = 1 - Math.pow(Math.max(0, Math.min(100, fc.trails)) / 100, 0.3)
-      fc.style = `rgba(${fc.bg},${a})`
-    }
-    ctx.fillStyle = fc.style
-    ctx.fillRect(0, 0, w, h)
-
     const t = tapRef.current
     const mod = t && modulesRef.current.get(t.module)
     // A disabled module is skipped by the render loop before `process`, so its
     // lastOutputs is the frame it stopped on — check the ref, not the buffer.
-    if (!mod || (mod.enabledRef && !mod.enabledRef.current)) return
-    const signal = mod.lastOutputs?.[t.port]
+    const signal = mod && (!mod.enabledRef || mod.enabledRef.current) ? mod.lastOutputs?.[t.port] : null
+
+    // a new ground wipes the screen whole, or full trails would keep the old one for good
+    const ground = signal ? groundsRef.current.playing : groundsRef.current.idle
+    ctx.globalAlpha = ground === lastGroundRef.current ? wipeRef.current : 1
+    lastGroundRef.current = ground
+    ctx.fillStyle = ground
+    ctx.fillRect(0, 0, w, h)
+    ctx.globalAlpha = 1
     if (!signal) return
 
     if (signal.type === 'scalar') {

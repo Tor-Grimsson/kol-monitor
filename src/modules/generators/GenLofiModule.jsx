@@ -8,13 +8,9 @@ import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import { points, readScalar, readCv } from '../../hooks/signals'
 import { sinLut, cosLut } from '../../hooks/trigLut'
 import { newClockSyncState, measureClockRate } from '../../hooks/clockSync'
+import { ModuleGenLofi } from '@kolkrabbi/kol-hardware'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import CvKnob from '../parametric/CvKnob'
-import IconButton from '../parametric/IconButton'
-import { PanelLabel } from '@kolkrabbi/kol-hardware'
-import Toggle from '../parametric/Toggle'
-import Divider from '@kolkrabbi/kol-component/atoms/Divider'
+import JackSocket from '../utility/JackSocket'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
 
 // --- Algorithms ---
@@ -72,7 +68,7 @@ function sample(mode, subType, x, y, p1, p2, p3, p4, t) {
       const speed = p2 / 50
       const phase = t * speed
       switch (subType) {
-        case 'linear': return cosLut(angle) * x + sinLut(angle) * y + phase * 0.1
+        case 'linear': { const v = cosLut(angle) * x + sinLut(angle) * y + phase * 0.1; return ((v % 1) + 1) % 1 } // round and round, or it fills up
         case 'radial': {
           const dx = x - 0.5, dy = y - 0.5
           return 1 - Math.sqrt(dx * dx + dy * dy) * 2 + sinLut(phase) * 0.2
@@ -146,95 +142,26 @@ function hslToRgb(h, s, l) {
   return { r: f(0), g: f(8), b: f(4) }
 }
 
-function GeneratorPanel({
-  tab, gradSub, patternSub, waveSub, p1, p2, p3, p4, hue, animate, speed, enabled, onToggle, id,
-  onTabChange, onGradSubChange, onPatternSubChange, onWaveSubChange,
-  onP1Change, onP2Change, onP3Change, onP4Change, onHueChange,
-  onAnimateChange, onSpeedChange,
-  p1Conn, p1Ref, p2Conn, p2Ref, p3Conn, p3Ref, p4Conn, p4Ref,
-  hueConn, hueCvRef, spdConn, spdCvRef, clkConn, clkCvRef, clkInConn, clkInRef,
-  gradOutRef, patternOutRef, waveOutRef,
-}) {
-  const subs = SUB_ITEMS[tab] || []
-  const activeSub = tab === 'gradient' ? gradSub : tab === 'pattern' ? patternSub : waveSub
-  const onSubChange = tab === 'gradient' ? onGradSubChange : tab === 'pattern' ? onPatternSubChange : onWaveSubChange
-  const params = PARAM_DEFS[tab] || []
-  const changes = [onP1Change, onP2Change, onP3Change, onP4Change]
-  const values = [p1, p2, p3, p4]
-  const conns = [p1Conn, p2Conn, p3Conn, p4Conn]
-  const refs = [p1Ref, p2Ref, p3Ref, p4Ref]
+const WORDS = { rate: 'rate', hue: 'hue', ani: 'ani', clk: 'clk', rst: 'rst', grad: 'grad', ptrn: 'ptrn', wave: 'wave' }
 
+/* the face is KOL's `ModuleGenLofi` (kol-ds-ui plan-2026-12-09-fxr-forks-home 4.4); the engine, its state and the wiring are this repo's */
+function GeneratorPanel({ enabled, onToggle, ...face }) {
   return (
     <Module label="Gen Lofi" enabled={enabled} onToggle={onToggle}>
-      <div style={{ display: 'flex', flexDirection: 'column', height: '100%', justifyContent: 'space-between', gap: 4, padding: '2px 4px' }}>
-
-        {/* Mode tabs — all always run, tab selects sub-type view */}
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 6 }}>
-          {MODE_ITEMS.map(item => (
-            <PanelLabel key={item.value} label={item.text}>
-              <IconButton icon={item.icon} title={item.value} active={tab === item.value} onClick={() => onTabChange(item.value)} />
-            </PanelLabel>
-          ))}
-        </div>
-
-        <Divider className="px-1" />
-
-        {/* Sub-type selector for active tab */}
-        {subs.length > 0 && (
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 6 }}>
-            {subs.map(item => (
-              <PanelLabel key={item.value} label={item.text}>
-                <IconButton icon={item.icon} title={item.value} active={activeSub === item.value} onClick={() => onSubChange(item.value)} />
-              </PanelLabel>
-            ))}
-          </div>
-        )}
-
-        <Divider className="px-1" />
-
-        {/* Parameters — shared knobs */}
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 8 }}>
-          {params.map((param, i) => (
-            <CvKnob
-              key={param.key}
-              port={`p${i + 1}`}
-              moduleId={id}
-              active={conns[i]}
-              signalRef={refs[i]}
-              value={values[i]}
-              onChange={changes[i]}
-              label={param.label}
-              direction="vertical"
-            />
-          ))}
-          {animate && <CvKnob port="spd" moduleId={id} active={spdConn} signalRef={spdCvRef} value={speed} onChange={onSpeedChange} label="rate" direction="vertical" />}
-        </div>
-
-        {/* Hue + toggle */}
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8 }}>
-          <CvKnob port="hue" moduleId={id} active={hueConn} signalRef={hueCvRef} value={hue} onChange={onHueChange} label="hue" />
-          <Toggle value={animate} onChange={onAnimateChange} label="ani" size="sm" horizontal />
-        </div>
-
-        <Divider className="px-1" />
-
-        {/* I/O — 1 input, 3 outputs */}
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
-          <LabeledJack type="in" port="clk" moduleId={id} active={clkInConn} signalRef={clkInRef} label="clk" />
-          <LabeledJack type="in" port="rst" moduleId={id} active={clkConn} signalRef={clkCvRef} label="rst" />
-          <LabeledJack type="out" port="grad" moduleId={id} signalRef={gradOutRef} label="grad" />
-          <LabeledJack type="out" port="ptrn" moduleId={id} signalRef={patternOutRef} label="ptrn" />
-          <LabeledJack type="out" port="wave" moduleId={id} signalRef={waveOutRef} label="wave" />
-        </div>
-      </div>
+      <ModuleGenLofi {...face} jack={JackSocket} words={WORDS} modes={MODE_ITEMS} subItems={SUB_ITEMS} paramDefs={PARAM_DEFS} />
     </Module>
   )
 }
 
 // --- Module ---
 
-export default function GeneratorModule({ id = 'gen1', init, preview }) {
-  if (preview) return <GeneratorPanel
+/* the preview and the live module are two components, so no hook follows a return */
+export default function GeneratorModule(props) {
+  return props.preview ? <GeneratorModulePreview {...props} /> : <GeneratorModuleLive {...props} />
+}
+
+function GeneratorModulePreview({ id = 'gen1' }) {
+  return <GeneratorPanel
     tab="gradient" gradSub="linear" patternSub="stripes" waveSub="sin" p1={50} p2={50} p3={50} p4={50} hue={58} animate={true} speed={50}
     enabled={false} onToggle={() => {}} id={id}
     onTabChange={() => {}} onGradSubChange={() => {}} onPatternSubChange={() => {}} onWaveSubChange={() => {}}
@@ -245,6 +172,9 @@ export default function GeneratorModule({ id = 'gen1', init, preview }) {
     hueConn={false} hueCvRef={{ current: null }} spdConn={false} spdCvRef={{ current: null }} clkConn={false} clkCvRef={{ current: null }} clkInConn={false} clkInRef={{ current: null }}
     gradOutRef={{ current: null }} patternOutRef={{ current: null }} waveOutRef={{ current: null }}
   />
+}
+
+function GeneratorModuleLive({ id = 'gen1', init }) {
 
   const [tab, setTab] = useState(init?.tab ?? 'gradient')
   const [gradSub, setGradSub] = useState(init?.gradSub ?? 'linear')

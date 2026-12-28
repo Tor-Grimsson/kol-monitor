@@ -1,7 +1,7 @@
 // usePanZoom — the rack's canvas gesture set, for the stage's module layer.
 //
 // Same bindings RackViewport carries: space + drag to pan, wheel/trackpad to
-// pan, ⌥ + wheel to zoom, `+` / `-` / `0` on the zoom. The stage only pans the
+// pan, a trackpad pinch (a wheel with ctrl held) or ⌥ + wheel to zoom at the pointer, `+` / `-` / `0` on the zoom. The stage only pans the
 // MODULES — the video is the background and never moves — so this is a separate
 // hook rather than a lift out of RackViewport, whose pan is welded to the case's
 // snap keys, transport space-tap and cable locks.
@@ -35,13 +35,13 @@ export function usePanZoom(surfaceRef, initialPan = { x: 0, y: 0 }, initialZoom 
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
   const onTouchPan = useCallback((dx, dy) => setPan(p => ({ x: p.x + dx / zoomRef.current, y: p.y + dy / zoomRef.current })), [])
-  // Anchored on the fingers: the board sits at the surface's top-left and
+  // Anchored on the point (the fingers, or the pointer of a wheel): the board sits at the surface's top-left and
   // translate rides inside the zoom, so a content point c paints at
-  // (c + pan) · z — keep the point under the midpoint fixed across z0 → z1.
+  // (c + pan) times z: keep the point under the midpoint fixed across z0 → z1.
   // zoomRef is written EAGERLY here: a pinch fires one pointermove per finger,
   // two per frame, and a render-synced ref made the second step restart from
   // the stale zoom while the pan correction stacked — measured 537px of drift.
-  const onTouchZoom = useCallback((f, mid) => {
+  const zoomAt = useCallback((f, mid) => {
     const z0 = zoomRef.current
     const z1 = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z0 * f))
     zoomRef.current = z1
@@ -50,7 +50,7 @@ export function usePanZoom(surfaceRef, initialPan = { x: 0, y: 0 }, initialZoom 
     setPan(p => ({ x: p.x + mx / z1 - mx / z0, y: p.y + my / z1 - my / z0 }))
     setZoom(z1)
   }, [surfaceRef])
-  useTouchGestures(surfaceRef, { onPan: onTouchPan, onZoom: onTouchZoom })
+  useTouchGestures(surfaceRef, { onPan: onTouchPan, onZoom: zoomAt })
 
   const onPointerDown = useCallback((e) => {
     if (!spaceDown.current || e.button !== 0) return
@@ -71,12 +71,13 @@ export function usePanZoom(surfaceRef, initialPan = { x: 0, y: 0 }, initialZoom 
     if (!el) return
     const onWheel = (e) => {
       e.preventDefault()
-      if (e.altKey) setZoom(z => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z - e.deltaY * 0.002)))
+      if (e.ctrlKey) zoomAt(Math.exp(-e.deltaY * 0.01), { x: e.clientX, y: e.clientY })
+      else if (e.altKey) zoomAt(Math.exp(-e.deltaY * 0.002), { x: e.clientX, y: e.clientY })
       else setPan(p => ({ x: p.x - e.deltaX, y: p.y - e.deltaY }))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [surfaceRef])
+  }, [surfaceRef, zoomAt])
 
   useEffect(() => {
     const noInput = (e) => !e.target.closest('input, textarea')

@@ -1,19 +1,25 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
+import { BrowserTopBar, CatalogHome, CatalogFrame, CatalogSearch, WalkthroughPanel, WindowSignIn } from '@kolkrabbi/kol-shell'
+import { Button, FileTable, Menu, RailFile, formatSize, useModal } from '@kolkrabbi/kol-component'
+import { IconLoader } from '@kolkrabbi/kol-icons'
+import HomeRail from '../chassis/HomeRail.jsx'
+import { useFrame } from '../chassis/AppFrame.jsx'
+import { signInLibrary, UnauthorizedError } from '../hooks/librarySync.js'
 import { patches } from '../data/patches'
 import { Illustration } from '../walkthrough'
-import { useLibrary, addToLibrary, renameInLibrary, removeFromLibrary, editSaved } from '../hooks/useLibraryStore'
-import { MARKS, patchImages } from './shipped'
+import { useLibrary, addToLibrary, renameInLibrary, removeFromLibrary, editSaved, savedPath, toggleStar, useOpenedTimes } from '../hooks/useLibraryStore'
+import { MARKS, fileType, patchImages, typeTile } from './shipped'
 import { downloadPatch } from '../hooks/usePatchFile'
 
 /**
- * HomePage — `/`, as the DATA the Studio's `HubHome` renders (kol-shell
- * `AppStudio`, 2026-10-15 — mirror's shape). The masthead (the app's name and
- * subtitle), RECENT · SAVED, the Walkthrough button and its Close label are the
- * Hub's; what is left here is monitor's: the library's saves as files (the Hub
- * picks RECENT and SAVED), every verb, a click opens the rack. `App.jsx` hands `useHomeProps()` to the
- * Studio's `home=` / `walkthrough=`.
+ * HomePage — `/` and `/saved`. `useHomeProps()` is the DATA: the library's saves as files, every verb, and the
+ * walkthrough's steps. The screen itself is at the foot of this file: kol-shell's `CatalogHome` beside KOL's
+ * `HomeRail`, as the Chassis draws Home (plan 22, 2026-12-26; before that kol-shell's `AppStudio` drew `HubHome`).
  */
+
+/* a link inside a sentence: KOL's text Button at the sentence's own size, as kol-shell's WindowSignIn sets its inline link */
+const INLINE = 'h-auto! border-0! p-0! [font:inherit]! tracking-[inherit]! underline'
 
 const WALKTHROUGH_STEPS = [
   {
@@ -41,7 +47,7 @@ const WALKTHROUGH_STEPS = [
     svg: 'record',
     text: [
       'The Recorder module captures .webm video. Set resolution (720p–4K), frame rate (30/60fps), aspect ratio (1:1, 16:9, 9:16, and more), and duration before recording.',
-      <>Convert with <a href="https://formulae.brew.sh/formula/ffmpeg" target="_blank" rel="noopener noreferrer" className="underline hover:text-yellow-400">ffmpeg</a>: ffmpeg -i render.webm output.mp4 — or use a transcoder app like <a href="https://handbrake.fr" target="_blank" rel="noopener noreferrer" className="underline hover:text-yellow-400">HandBrake</a>.</>,
+      <>Convert with <Button variant="text" href="https://formulae.brew.sh/formula/ffmpeg" target="_blank" rel="noopener noreferrer" className={INLINE}>ffmpeg</Button>: ffmpeg -i render.webm output.mp4 — or use a transcoder app like <Button variant="text" href="https://handbrake.fr" target="_blank" rel="noopener noreferrer" className={INLINE}>HandBrake</Button>.</>,
       'Export your patch as a JSON file from the Patch module or the sidebar. Import it later to restore your rack, modules, connections, and settings.',
     ],
   },
@@ -63,10 +69,11 @@ const saveFile = (item) => {
     id: item.id,
     name: item.name,
     kind: item.kind ?? 'patch',
-    mark: MARKS[item.kind ?? 'patch'],
+    fileType: fileType(item.kind, p),
     type: 'patches',
     tags: item.tags ?? [],
     updatedAt: item.updatedAt ?? item.savedAt,
+    createdAt: item.createdAt ?? item.savedAt,
     bytes: new Blob([JSON.stringify(p)]).size,
     images,
     cover: item.cover ?? item.thumb ?? images[0]?.src ?? '/previews/patches/empty.png',
@@ -87,7 +94,7 @@ export const FILTER_GROUPS = [
 
 /* HOME IS A DATA CONTRACT: the library's saves as files — the Hub draws the cards and picks RECENT (the 12
    newest) and SAVED (all). Signed in or not — signed out is a user with a local library (seeded with the
-   starters), sign-in only syncs it (user 2026-10-18). The blank start is New Rack, the action button. */
+   starters), sign-in only syncs it (user 2026-10-18). A new rack is Math or Raster, the two action buttons (plan 28, 6.2). */
 export function useHomeProps() {
   const navigate = useNavigate()
   const library = useLibrary()
@@ -115,12 +122,13 @@ export function useHomeProps() {
       })
 
   const home = {
-    files,
-    onOpen: (f) => navigate(f.kind === 'stage' ? `/stage/${f.id}` : `/rack/patch/${f.id}`),
+    files: files.map((f) => ({ ...f, starred: !!entry(f.id)?.starred })),
+    onOpen: (f) => navigate(savedPath(f)),
     onDownload: (f) => { const e = entry(f.id); downloadPatch(e.data, e.name) },
     onRename: (f, name) => { renameInLibrary(f.id, name); edit(f.id, { name, updatedAt: Date.now() }) },
     onDuplicate: (f) => { const e = entry(f.id); addToLibrary({ ...e.data, name: `${e.name} copy` }, { kind: e.kind, images: f.images }) },
     onRemove: (f) => removeFromLibrary(f.id),
+    onStar: (f) => toggleStar(f.id),
     onTags: (f, tags) => edit(f.id, { tags }),
     onNote: (f, note) => edit(f.id, { note }),
     /* the File Rail's pictures (FileRailImages): the whole list on add/remove; Cover and Back are picks, null clears */
@@ -128,7 +136,139 @@ export function useHomeProps() {
     onCover: (f, src) => editSaved(f.id, { cover: src }),
     onBack: (f, src) => editSaved(f.id, { back: src }),
     filterGroups: FILTER_GROUPS,
-    action: { label: 'New Rack', onClick: () => navigate('/create') },
+    actions: [
+      { id: 'math', label: 'Math Rack', onClick: () => navigate('/create?side=math') },
+      { id: 'raster', label: 'Raster Rack', onClick: () => navigate('/create?side=raster') },
+    ],
   }
   return { home, walkthrough }
+}
+
+
+/* THE HOME SCREEN (plan 22 W2): the Chassis's Home, kol-shell's `CatalogHome` beside KOL's `HomeRail`, in place of
+   the Studio's `HubHome`. The saves are the files: Recents is the twelve newest, Saved is all of them. A double press
+   opens a file; its verbs are on the right-click menu. */
+const RECENT_FILES = 12
+/* the orders a save's own record gives; the files come newest first. Active in file is this browser's note, below */
+const ORDERS = {
+  modified: () => 0,
+  name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }),
+  created: (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0),
+  size: (a, b) => b.bytes - a.bytes,
+}
+const nav = (navigate) => ({ back: window.history.state?.idx > 0 ? () => navigate(-1) : undefined, forward: () => navigate(1) })
+
+/* Home's rail with the two things it opens: the walkthrough over the page, and the sign-in window */
+export function HomeFrame({ children, walkthrough }) {
+  const [touring, setTouring] = useState(false)
+  const [signing, setSigning] = useState(false)
+  const modal = useModal()
+  const signIn = async ({ password }) => {
+    try {
+      const n = await signInLibrary(password)
+      setSigning(false)
+      await modal.alert(`Signed in. ${n} ${n === 1 ? 'save' : 'saves'} in the library; saves now sync, and Media is in the rail.`)
+    } catch (e) {
+      throw new Error(e instanceof UnauthorizedError ? 'Wrong password. Still local only.' : `Sign in failed: ${e?.message || e}`, { cause: e })
+    }
+  }
+  return (
+    <div className="h-full">
+      <CatalogFrame sidebar={<HomeRail onSignIn={() => setSigning(true)} onWalkthrough={walkthrough ? () => setTouring(true) : undefined} />}>
+        {touring
+          ? <div className="relative min-h-0 flex-1"><WalkthroughPanel steps={walkthrough.map((s) => (s.actions ? { ...s, actions: s.actions.map((a) => ({ ...a, onClick: () => { setTouring(false); a.onClick() } })) } : s))} iconComponent={IconLoader} onClose={() => setTouring(false)} /></div>
+          : children}
+      </CatalogFrame>
+      {signing && (
+        <WindowSignIn title="Sign in" okLabel="Sign in" fields={[{ id: 'password', placeholder: 'Password', type: 'password', autoComplete: 'current-password' }]}
+          onSubmit={signIn} onClose={() => setSigning(false)} />
+      )}
+    </div>
+  )
+}
+
+export default function HomePage({ view = 'recent' }) {
+  const navigate = useNavigate()
+  const modal = useModal()
+  const { home, walkthrough } = useHomeProps()
+  const [selected, setSelected] = useState(() => new Set())
+  const [menu, setMenu] = useState(null)
+  const [fileId, setFileId] = useState(null)
+  /* the listing's filters, order and view, as fxr's Home hands them to KOL's browse controls */
+  const [tag, setTag] = useState('all')
+  const [kind, setKind] = useState('all')
+  const [sort, setSort] = useState('modified')
+  const [layout, setLayout] = useState('list')
+  const opened = useOpenedTimes()
+  const newest = [...home.files].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+  const pool = view === 'recent' ? newest.slice(0, RECENT_FILES) : newest
+  const tags = [...new Set(pool.flatMap((f) => f.tags ?? []))].sort()
+  const kinds = [...new Set(pool.map((f) => f.fileType))]
+  const files = pool
+    .filter((f) => (tag === 'all' || (f.tags ?? []).includes(tag)) && (kind === 'all' || f.fileType === kind))
+    .sort(ORDERS[sort] ?? ((a, b) => (opened[b.id] ?? 0) - (opened[a.id] ?? 0)))
+  const controls = {
+    filters: [
+      ...(tags.length > 0 ? [{ id: 'tags', label: 'Tags', value: tag, onChange: setTag, options: [{ value: 'all', label: 'All tags' }, ...tags.map((t) => ({ value: t, label: t }))] }] : []),
+      { id: 'type', label: 'Type', value: kind, onChange: setKind, options: [{ value: 'all', label: 'All types' }, ...kinds.map((k) => ({ value: k, label: MARKS[k]?.label ?? k }))] },
+    ],
+    sort: { value: sort, options: [{ value: 'modified', label: 'Last modified' }, { value: 'created', label: 'Created' }, { value: 'active', label: 'Active in file' }, { value: 'size', label: 'Size' }, { value: 'name', label: 'Name' }], onChange: setSort },
+    onView: setLayout,
+  }
+  /* a save as the file card's record: its cover as the picture, its kind as the mark */
+  const cards = files.map((f) => ({ id: f.id, name: f.name, thumb: f.cover, mark: MARKS[f.fileType], icon: typeTile(f.fileType), modified: f.updatedAt, created: f.createdAt, active: opened[f.id], starred: f.starred, kind: f.kind, file: f }))
+  const of = (card) => card.file
+  const open = home.files.find((f) => f.id === fileId)
+  const rename = async (card) => { const name = await modal.prompt('Rename', card.name); if (name && name !== card.name) home.onRename(of(card), name) }
+  const remove = async (card) => { if (await modal.confirm(`Delete "${card.name}"?`)) home.onRemove(of(card)) }
+  return (
+    <HomeFrame walkthrough={walkthrough}>
+      <CatalogHome
+        topBar={<BrowserTopBar nav={nav(navigate)} crumbs={[view === 'recent' ? 'Recents' : 'Saved']}
+          actions={home.actions.map((a) => <Button key={a.id} size="md" radius="full" onClick={a.onClick} data-create-pill={a.id}>{a.label}</Button>)} />}
+        listTop
+        controls={controls}
+        view={layout}
+        list={(verbs) => <FileTable rows={cards.map((c) => ({ ...c, size: formatSize(c.file.bytes) }))} sort={sort} onSort={setSort} {...verbs} />}
+        cards={cards}
+        cardProps={{
+          onOpen: (card) => home.onOpen(of(card)),
+          onDownload: (card) => home.onDownload(of(card)),
+          onStar: (card) => home.onStar(of(card)),
+          onSettings: (card) => setFileId(card.id),
+          onMenu: (card, e) => setMenu({ card, at: { x: e.clientX, y: e.clientY } }),
+        }}
+        selected={selected} onSelect={setSelected} scope={view}
+        onDelete={async (ids) => { const hit = cards.filter((c) => ids.includes(c.id)); if (hit.length && await modal.confirm(`Delete ${hit.length === 1 ? `"${hit[0].name}"` : `${hit.length} files`}?`)) hit.forEach((c) => home.onRemove(of(c))) }}
+      />
+      <Menu aria-label="File" open={!!menu} anchor={menu?.at} onClose={() => setMenu(null)} onSelect={(r) => { const c = menu.card; setMenu(null); r.run(c) }}
+        groups={[
+          [{ label: 'Open', run: (c) => home.onOpen(of(c)) }, { label: 'File…', run: (c) => setFileId(c.id) }],
+          [{ label: 'Rename', run: rename }, { label: 'Duplicate', run: (c) => home.onDuplicate(of(c)) }, { label: 'Download', run: (c) => home.onDownload(of(c)) }, { label: menu?.card.starred ? 'Unstar' : 'Star', run: (c) => home.onStar(of(c)) }],
+          [{ label: 'Delete', run: remove }],
+        ]} />
+      {/* a file's File rail (KOL's `RailFile`): its name, tags, note, pictures (with the cover and back picks) and details, and the same verbs */}
+      {open && (
+        <RailFile key={open.id} file={{ id: open.id, name: open.name, tags: open.tags, note: open.note, details: open.details, images: open.images, cover: open.cover, back: open.back }} onClose={() => setFileId(null)}
+          onImages={(images) => home.onImages(open, images)} onCover={(src) => home.onCover(open, src)} onBack={(src) => home.onBack(open, src)}
+          onRename={(name) => home.onRename(open, name)} onTags={(tags) => home.onTags(open, tags)} onNote={(text) => home.onNote(open, text)}
+          onDownload={() => home.onDownload(open)} onDuplicate={() => home.onDuplicate(open)}
+          onRemove={async () => { if (!(await modal.confirm(`Delete "${open.name}"?`))) return false; home.onRemove(open); setFileId(null); return true }} />
+      )}
+    </HomeFrame>
+  )
+}
+
+/* SEARCH RESULTS, a place on Home (plan 22, 4.1): the one model's results in the canvas */
+export function SearchPage() {
+  const navigate = useNavigate()
+  const { find, openItem } = useFrame()
+  useLocation()
+  return (
+    <HomeFrame>
+      <BrowserTopBar nav={nav(navigate)} crumbs={['Search results']} />
+      <CatalogSearch {...find.results} defaultView="list" onOpen={openItem}
+        columns={[{ header: 'Name', render: (i) => i.title }, { header: 'Kind', render: (i) => i.kind }]} />
+    </HomeFrame>
+  )
 }

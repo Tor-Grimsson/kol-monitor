@@ -7,36 +7,28 @@ import { useModuleBypass } from '../../hooks/useModuleBypass.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import { scalar, readScalar } from '../../hooks/signals'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import Knob from '../parametric/Knob'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
+import { ModuleWindow } from '@kolkrabbi/kol-hardware'
+import { KIT } from './kit'
 
-function WindowPanel({ lo, hi, ofs, enabled, onToggle, bypass, onBypass, onLoChange, onHiChange, onOfsChange, id, inConnected, inRef, outputRef }) {
+function WindowPanel({ enabled, onToggle, bypass, onBypass, ...face }) {
   return (
     <Module label="Window" enabled={enabled} onToggle={onToggle} u={1} bypass={bypass} onBypass={onBypass}>
-      <div style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between',
-        height: '100%', padding: '10px 8px 0 8px', gap: 6,
-      }}>
-        {/* Knobs in a flex row */}
-        <div style={{ display: 'flex', flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-          <Knob value={lo} onChange={onLoChange} label="lo" bipolar />
-          <Knob value={hi} onChange={onHiChange} label="hi" bipolar />
-          <Knob value={ofs} onChange={onOfsChange} label="ofs" bipolar />
-        </div>
-
-        {/* Jacks in a flex row below */}
-        <div style={{ display: 'flex', flexDirection: 'row', gap: 6 }}>
-          <LabeledJack type="in" port="in" moduleId={id} active={inConnected} signalRef={inRef} label="in" />
-          <LabeledJack type="out" port="out" moduleId={id} signalRef={outputRef} label="out" />
-        </div>
-      </div>
+      <ModuleWindow {...face} {...KIT} />
     </Module>
   )
 }
 
-export default function WindowModule({ id = 'win1', init, preview }) {
-  if (preview) return <WindowPanel lo={-100} hi={100} ofs={0} enabled={false} onToggle={() => {}} onLoChange={() => {}} onHiChange={() => {}} onOfsChange={() => {}} id={id} inConnected={false} inRef={{ current: null }} outputRef={{ current: null }} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function WindowModule(props) {
+  return props.preview ? <WindowModulePreview {...props} /> : <WindowModuleLive {...props} />
+}
+
+function WindowModulePreview({ id = 'win1' }) {
+  return <WindowPanel lo={-100} hi={100} ofs={0} enabled={false} onToggle={() => {}} onLoChange={() => {}} onHiChange={() => {}} onOfsChange={() => {}} id={id} inConnected={false} inRef={{ current: null }} outputRef={{ current: null }} />
+}
+
+function WindowModuleLive({ id = 'win1', init }) {
 
   const [lo, setLo] = useState(init?.lo ?? -100)
   const [hi, setHi] = useState(init?.hi ?? 100)

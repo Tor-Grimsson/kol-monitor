@@ -11,6 +11,7 @@ export const SIGNAL_TYPES = Object.freeze({
   COLOR: 'color',
   POINTS: 'points',
   PEN: 'pen',
+  RASTER: 'raster',
 })
 
 function clamp(n, min, max) {
@@ -33,6 +34,12 @@ export const PEN_DEFAULTS = { thickness: 1.5, dash: 0, gap: 0, opacity: 100, cap
 
 export function pen(props) {
   return { type: 'pen', value: { ...PEN_DEFAULTS, ...props } }
+}
+
+// A picture: a frame on the raster engine's graphics card (plan 23, 1.1). The frame belongs to the module that puts it
+// out; a reader samples it and never writes to it.
+export function raster(frame) {
+  return { type: 'raster', value: frame }
 }
 
 // Extract a number from any signal type

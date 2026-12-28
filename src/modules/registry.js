@@ -37,12 +37,21 @@ import MagnetoModule from './math/MagnetoModule.jsx'
 import S2VModule from './math/S2VModule.jsx'
 import V2SModule from './math/V2SModule.jsx'
 
+import RasterizeModule from './raster/RasterizeModule.jsx'
+import FxModule from './raster/FxModule.jsx'
+import MixModule from './raster/MixModule.jsx'
+import TapeModule from './raster/TapeModule.jsx'
+import FeedbackModule from './raster/FeedbackModule.jsx'
+import ColorModule from './raster/ColorModule.jsx'
+import RasterGeneratorModule from './raster/GeneratorModule.jsx'
+import InputModule from './raster/InputModule.jsx'
+
 import RGBOscillatorModule from './generators/RGBOscillatorModule.jsx'
 import WaveformModule from './generators/WaveformModule.jsx'
 import WireframeModule from './generators/WireframeModule.jsx'
 import NoiseModule from './generators/NoiseModule.jsx'
 import RampModule from './generators/RampModule.jsx'
-import SMX3Module from './generators/SMX3Module.jsx'
+import SMX3Module from './math/SMX3Module.jsx'
 import LineGenModule from './generators/LineGenModule.jsx'
 import RadialGenModule from './generators/RadialGenModule.jsx'
 import ModulatorGenModule from './generators/ModulatorGenModule.jsx'
@@ -55,7 +64,6 @@ import LifeModule from './generators/LifeModule.jsx'
 import ScopeModule from './display/ScopeModule.jsx'
 import OscilloscopeModule from './display/OscilloscopeModule.jsx'
 import MonitorModule from './display/MonitorModule.jsx'
-import RasterModule from './display/RasterModule.jsx'
 import SlitEchoModule from './display/SlitEchoModule.jsx'
 import OutputModule from './display/OutputModule.jsx'
 import ConsoleModule from './display/ConsoleModule.jsx'
@@ -78,22 +86,22 @@ export const MODULE_DEFS = {
     { type: 'input', name: 'rst', signal: 'scalar', description: 'Reset all counters to zero' },
     { type: 'output', name: 'd1–d8', signal: 'scalar', description: '8 divided gate outputs' },
   ] },
-  lfo:       { component: LFOModule,          hp: 6,  u: 3, category: 'control',    label: 'LFO',         description: 'Low frequency oscillator with 4 selectable wave shapes: sine, saw, triangle, and square. Rate knob sweeps from 0.1 to 20Hz. Depth and offset knobs shape the output range. Sync input resets the phase to zero on each trigger for tempo-locked modulation.', controls: [
+  lfo:       { component: LFOModule,          hp: 6,  u: 3, category: 'control',    label: 'LFO',         description: 'Low frequency oscillator with 4 selectable wave shapes: sine, saw, triangle, and square. Rate knob sweeps from 0.1 to 20Hz. Depth and offset knobs shape the output range. The clock input sets the speed from the time between ticks; it does not reset the wave.', controls: [
     { type: 'selector', name: 'Shape', options: 'sin, saw, tri, sqr', description: 'Wave shape selection' },
     { type: 'knob', name: 'Rate', range: '0.1–20 Hz', description: 'Oscillator frequency' },
     { type: 'knob', name: 'Depth', range: '0–100%', description: 'Output amplitude scaling' },
     { type: 'knob', name: 'Offset', range: '0–100%', description: 'Output DC offset' },
-    { type: 'input', name: 'sync', signal: 'scalar', description: 'Phase reset on rising edge' },
-    { type: 'output', name: 'out', signal: 'scalar', description: 'LFO value 0–100' },
+    { type: 'input', name: 'clk', signal: 'scalar', description: 'Clock: one cycle a tick' },
+    { type: 'output', name: 'out', signal: 'scalar', description: 'LFO value −100–100' },
   ] },
-  envelope:  { component: EnvelopeModule,     hp: 6,  u: 3, category: 'control',    label: 'Envelope',    description: 'ADSR envelope generator with attack, decay, sustain, and release stages. Attack, decay, and release range from 5ms to 2 seconds. Accepts both gate and clock trigger inputs. Cycle mode loops the envelope continuously for self-running modulation.', controls: [
+  envelope:  { component: EnvelopeModule,     hp: 6,  u: 3, category: 'control',    label: 'Envelope',    description: 'ADSR envelope generator with attack, decay, sustain, and release stages. Attack, decay, and release range from 5ms to 2 seconds. Accepts both gate and trigger inputs. Cycle mode loops the envelope continuously for self-running modulation.', controls: [
     { type: 'knob', name: 'A', range: '5ms–2s', description: 'Attack time' },
     { type: 'knob', name: 'D', range: '5ms–2s', description: 'Decay time' },
     { type: 'knob', name: 'S', range: '0–100%', description: 'Sustain level' },
     { type: 'knob', name: 'R', range: '5ms–2s', description: 'Release time' },
     { type: 'toggle', name: 'Cycle', description: 'Auto-retrigger after release' },
     { type: 'input', name: 'gate', signal: 'scalar', description: 'Gate input, rising edge starts attack' },
-    { type: 'input', name: 'clk', signal: 'scalar', description: 'Clock retrigger, forces attack restart' },
+    { type: 'input', name: 'trig', signal: 'scalar', description: 'Retrigger, forces attack restart' },
     { type: 'output', name: 'out', signal: 'scalar', description: 'Envelope level 0–100' },
   ] },
   sequencer: { component: SequencerModule,    hp: 16, u: 3, category: 'control',    label: 'Sequencer',   description: '32-step sequencer spread across 4 pages (A-D). Buchla-style stepped faders with 10 snap positions per step. Each step has a 3-state gate toggle: on, skip, or off. Clock and reset inputs advance and restart the sequence. CV-controllable length from 1 to 32 steps.', controls: [
@@ -109,10 +117,10 @@ export const MODULE_DEFS = {
     { type: 'knob', name: 'Value', range: '0–100', description: 'Fixed output value' },
     { type: 'output', name: 'value', signal: 'scalar', description: 'Constant scalar output' },
   ] },
-  logic:     { component: LogicModule,        hp: 8,  u: 1, category: 'control',    label: 'Logic',       description: 'Boolean logic processor for two inputs. 6 selectable modes: AND, OR, XOR, NOT, NAND, and NOR. Threshold is fixed at 0 to determine high or low state. Output is strictly 0 or 100. Useful for combining gates and building conditional signal paths.', controls: [
+  logic:     { component: LogicModule,        hp: 8,  u: 1, category: 'control',    label: 'Logic',       description: 'Boolean logic processor for two inputs. 6 selectable modes: AND, OR, XOR, NOT, NAND, and NOR. An input over 0 is high. NOT reads input a alone. Output is strictly 0 or 100. Useful for combining gates and building conditional signal paths.', controls: [
     { type: 'selector', name: 'Mode', options: 'AND, OR, XOR, NOT, NAND, NOR', description: 'Boolean operation' },
-    { type: 'input', name: 'a', signal: 'scalar', description: 'Input A (>50 = high)' },
-    { type: 'input', name: 'b', signal: 'scalar', description: 'Input B (>50 = high)' },
+    { type: 'input', name: 'a', signal: 'scalar', description: 'Input A (over 0 = high)' },
+    { type: 'input', name: 'b', signal: 'scalar', description: 'Input B (over 0 = high)' },
     { type: 'output', name: 'out', signal: 'scalar', description: 'Logic result, 0 or 100' },
   ] },
   comparator:{ component: ComparatorModule,   hp: 6,  u: 1, category: 'control',    label: 'Comparator',  description: 'Compares an input signal against an adjustable threshold. Outputs a gate of 100 when the input exceeds the threshold, 0 otherwise. Threshold is CV-controllable for dynamic comparison. Converts continuous signals into binary gates for logic and triggering.', controls: [
@@ -127,13 +135,13 @@ export const MODULE_DEFS = {
     { type: 'input', name: 'trig', signal: 'scalar', description: 'Trigger captures current input' },
     { type: 'output', name: 'out', signal: 'scalar', description: 'Held value with optional slew' },
   ] },
-  pen:       { component: PenModule,          hp: 6,  u: 3, category: 'control',    label: 'Pen',         description: 'Controls the draw style consumed by display modules. Thickness ranges from 0.5 to 10 pixels with dash, gap, and opacity parameters. Cap style selects round, square, or butt line endings. Fill toggle forces closed shape filling on all connected displays. Lofi knob and 4 CV inputs for animated pen modulation. Outputs a pen object that shapes how points and edges are rendered.', controls: [
+  pen:       { component: PenModule,          hp: 6,  u: 3, category: 'control',    label: 'Pen',         description: 'Controls the draw style consumed by display modules. Thickness ranges from 0.5 to 10 pixels with dash, gap, and opacity parameters. Cap style selects round, square, or butt line endings. Fill toggle forces closed shape filling on all connected displays. Lofi toggle and 4 CV inputs for animated pen modulation. Outputs a pen object that shapes how points and edges are rendered.', controls: [
     { type: 'selector', name: 'Cap', options: 'round, square, butt', description: 'Line cap style' },
     { type: 'knob', name: 'Thickness', range: '0.5–10 px', description: 'Stroke width' },
     { type: 'knob', name: 'Dash', range: '0–20 px', description: 'Dash length' },
     { type: 'knob', name: 'Gap', range: '0–20 px', description: 'Gap between dashes' },
     { type: 'knob', name: 'Opacity', range: '0–100%', description: 'Stroke opacity' },
-    { type: 'knob', name: 'Lofi', range: '0–100', description: 'Lo-fi effect amount' },
+    { type: 'toggle', name: 'Lofi', description: 'Draws coarse, in blocks' },
     { type: 'toggle', name: 'Fill', description: 'Fill closed shapes on connected displays' },
     { type: 'input', name: 'clr', signal: 'color', description: 'Stroke color override' },
     { type: 'output', name: 'out', signal: 'pen', description: 'Pen style object for display modules' },
@@ -147,19 +155,20 @@ export const MODULE_DEFS = {
   expression:{ component: ExpressionModule,   hp: 20, u: 1, category: 'control',    label: 'Expr',        description: 'Dual expression generator. Each row takes a math expression evaluated per frame as a signal source. Helpers: wave(x), saw(x), tri(x), pulse(x,w), bell(x), step(x,n), rand(), ease(x,c), exp(x), log(x). Variables: t (seconds), f (frame), PI, PHI. CV inputs a and b are available by name inside the expression for cross-modulation. Reset input zeroes the time reference on a rising edge; clock input sets the time rate to the clock tempo.', controls: [
     { type: 'input', name: 'a', signal: 'scalar', description: 'CV input referenced as `a` in expressions' },
     { type: 'input', name: 'b', signal: 'scalar', description: 'CV input referenced as `b` in expressions' },
-    { type: 'input', name: 'clk', signal: 'scalar', description: 'Clock reset — t and f return to 0 on rising edge' },
+    { type: 'input', name: 'clk', signal: 'scalar', description: 'Clock: t advances one a tick' },
+    { type: 'input', name: 'rst', signal: 'scalar', description: 'Reset: t and f return to 0 on rising edge' },
     { type: 'output', name: 'out1', signal: 'scalar', description: 'Expression 1 evaluated each frame, clamped to -100 to +100' },
     { type: 'output', name: 'out2', signal: 'scalar', description: 'Expression 2 evaluated each frame, clamped to -100 to +100' },
   ] },
 
   // Math
-  mult:      { component: MultModule,         hp: 8,  u: 1, category: 'math',       label: 'Mult',        description: 'Dual 1-to-4 signal splitter for distributing signals to multiple destinations. Input 2 is normalled from Input 1 when unpatched. Provides 8 buffered outputs total (1a-1d, 2a-2d). Essential utility for sending one signal to several modules without signal loss.', controls: [
+  mult:      { component: MultModule,         hp: 8,  u: 1, category: 'math',       label: 'Mult', hidden: true, description: 'Dual 1-to-4 signal splitter for distributing signals to multiple destinations. Input 2 is normalled from Input 1 when unpatched. Provides 8 buffered outputs total (1a-1d, 2a-2d). An output takes any number of cables by itself, so this is only for keeping a patch tidy.', controls: [
     { type: 'input', name: 'in1', signal: 'scalar', description: 'Bus 1 signal input' },
     { type: 'input', name: 'in2', signal: 'scalar', description: 'Bus 2 input, normalled to in1' },
     { type: 'output', name: '1a–1d', signal: 'scalar', description: '4 copies of bus 1' },
     { type: 'output', name: '2a–2d', signal: 'scalar', description: '4 copies of bus 2' },
   ] },
-  attenuator:{ component: AttenuatorModule,   hp: 26, u: 1, category: 'math',       label: 'Atten',       description: '4-channel attenuverter with cascading signal flow. Each channel has a level knob (0-100%) and a unipolar/bipolar toggle for inversion. Cascading means an unpatched input inherits from the channel above. Essential for scaling, inverting, and combining CV signals before they reach their destination.', controls: [
+  attenuator:{ component: AttenuatorModule,   hp: 26, u: 1, category: 'math',       label: 'Atten',       description: '4-channel attenuverter with cascading signal flow. Each channel has a level knob (0-100%) and a unipolar/bipolar toggle for inversion. Cascading means an unpatched input inherits from the channel above, and channel a with no cable is a steady 100. Essential for scaling, inverting, and combining CV signals before they reach their destination.', controls: [
     { type: 'knob', name: 'a–d', range: '0–100%', description: 'Per-channel level' },
     { type: 'toggle', name: 'uni/bi', description: 'Unipolar or bipolar mode per channel' },
     { type: 'input', name: 'a–d', signal: 'scalar', description: 'Per-channel input, cascades when unpatched' },
@@ -173,7 +182,7 @@ export const MODULE_DEFS = {
     { type: 'input', name: 'cv2', signal: 'scalar', description: 'VCA 2 control voltage' },
     { type: 'output', name: 'out2', signal: 'scalar', description: 'in2 × (cv2 / 100)' },
   ] },
-  quadVca:   { component: QuadVCAModule,      hp: 16, u: 3, category: 'math',       label: 'QVCA',        description: '4-channel polymorphic voltage-controlled amplifier modelled on the Intellijel Quad VCA. Each channel has a CV attenuverter (bipolar), response curve knob (linear to cubic blend), boost switch (allows gain above unity), and level knob. Works on scalar and points signals: scalar values are multiplied, points signals get their opacity scaled. Unpatched outputs sum into the next channel, so patching only out 4 gives a 4-channel mix. CV1 normalises to CV2/3/4 when those are unpatched.', controls: [
+  quadVca:   { component: QuadVCAModule,      hp: 16, u: 3, category: 'math',       label: 'QVCA',        description: '4-channel polymorphic voltage-controlled amplifier modelled on the Intellijel Quad VCA. Each channel has a CV attenuverter (bipolar), response curve knob (linear to cubic blend), boost switch (allows gain above unity), and level knob. Works on scalar and points signals: scalar values are multiplied, points signals get their opacity scaled. Unpatched outputs sum into the next channel, so patching only out 4 gives a 4-channel mix. CV1 normalises to CV2/3/4 when those are unpatched, and an input with no cable takes the signal of the channel before it.', controls: [
     { type: 'knob', name: 'level 1–4', range: '0–100%', description: 'Per-channel base gain' },
     { type: 'knob', name: 'atten 1–4', range: '-100 to +100', description: 'Per-channel CV attenuverter (bipolar)' },
     { type: 'knob', name: 'curve 1–4', range: '0–100', description: 'Per-channel response curve; 0 = linear, 100 = cubic' },
@@ -197,7 +206,7 @@ export const MODULE_DEFS = {
     { type: 'input', name: 'in', signal: 'scalar', description: 'Continuous signal input' },
     { type: 'output', name: 'out', signal: 'scalar', description: 'Quantized output' },
   ] },
-  ruttEtra:  { component: RuttEtraModule,     hp: 10, u: 3, category: 'math',       label: 'Rutt/Etra',   description: 'Scan processor after the 1972 Rutt/Etra — the Vasulka instrument. Rasterizes the input internally, samples luminance, and emits scanlines displaced vertically by brightness: terrain made of light. Chainable — points output feeds any module. Amount knob with CV sets displacement, lines sets scanline count (12-56), gain drives luma sensitivity. Pair with Colorizer for palette work.', controls: [
+  ruttEtra:  { component: RuttEtraModule,     hp: 10, u: 3, category: 'math',       label: 'Relief',      description: 'Scan processor after the 1972 Rutt/Etra — the Vasulka instrument. Rasterizes the input internally, samples luminance, and emits scanlines displaced vertically by brightness: terrain made of light. Chainable — points output feeds any module. Amount knob with CV sets displacement, lines sets scanline count (12-56), gain drives luma sensitivity. Pair with Colorizer for palette work.', controls: [
     { type: 'knob', name: 'Amount', range: '0–100', description: 'Scanline displacement (CV: amt)' },
     { type: 'knob', name: 'Lines', range: '0–100', description: 'Scanline count, 12–56' },
     { type: 'knob', name: 'Gain', range: '0–100', description: 'Luma gain before displacement' },
@@ -240,7 +249,7 @@ export const MODULE_DEFS = {
     { type: 'input', name: 'in', signal: 'any', description: 'Signal input (scalar, color, points)' },
     { type: 'output', name: 'out', signal: 'any', description: 'Shaped output' },
   ] },
-  delay:     { component: DelayModule,        hp: 6,  u: 3, category: 'math',       label: 'Delay',       description: 'Frame-based delay buffer holding up to 256 frames of history. Time, mix, copies (1-6), and feedback knobs each with CV input. Points signals merge past frames as trailing visual echoes. Feedback creates cascading repeats that decay over time.', controls: [
+  delay:     { component: DelayModule,        hp: 6,  u: 3, category: 'math',       label: 'Delay',       description: 'Frame-based delay buffer holding up to 256 frames of history. Time, mix, copies (1-6), and feedback knobs each with CV input. On shapes the copies trail behind, each fainter than the last: Mix sets how strong they are and Feedback how fast they fade. On numbers Feedback gives cascading repeats that decay.', controls: [
     { type: 'knob', name: 'Time', range: '1–256 frames', description: 'Delay length' },
     { type: 'knob', name: 'Mix', range: '0–100%', description: 'Dry/wet blend' },
     { type: 'knob', name: 'Copy', range: '1–6 taps', description: 'Number of delay copies' },
@@ -248,7 +257,7 @@ export const MODULE_DEFS = {
     { type: 'input', name: 'in', signal: 'any', description: 'Signal input' },
     { type: 'output', name: 'out', signal: 'any', description: 'Delayed output' },
   ] },
-  reverb:    { component: ReverbModule,       hp: 10, u: 1, category: 'math',       label: 'Ghost',       description: 'Multi-tap reverb using 12 prime-spaced delay taps for dense diffusion. Mix, size, and decay knobs each with CV input. Freeze toggle captures and holds the current reverb tail indefinitely. Source bypass and FX bypass switches for quick A/B comparison.', controls: [
+  reverb:    { component: ReverbModule,       hp: 10, u: 1, category: 'math',       label: 'Reverb',       description: 'Multi-tap reverb using 12 prime-spaced delay taps for dense diffusion. Mix, size, and decay knobs, the last two with a CV input. Freeze toggle captures and holds the current reverb tail indefinitely. Source bypass and FX bypass switches for quick A/B comparison.', controls: [
     { type: 'knob', name: 'Mix', range: '0–100%', description: 'Dry/wet blend' },
     { type: 'knob', name: 'Size', range: '0–100', description: 'Room size, scales tap spacing' },
     { type: 'knob', name: 'Decay', range: '0–100', description: 'Per-tap attenuation' },
@@ -264,8 +273,8 @@ export const MODULE_DEFS = {
     { type: 'output', name: 'out', signal: 'scalar', description: 'Weighted sum' },
   ] },
   maths:     { component: MathsModule,        hp: 20, u: 3, category: 'math',       label: 'Maths',       description: 'Dual function generator inspired by Make Noise Maths. Each channel has rise and fall envelopes with logarithmic, linear, and exponential curve shapes. Cycle mode turns each channel into a self-running oscillator. 2 built-in attenuverter channels for signal scaling. Bus outputs provide sum, OR (max), and inverted signals across 14 inputs and 11 outputs.', controls: [
-    { type: 'knob', name: 'Rise 1/2', range: '0–100', description: 'Rise time per channel' },
-    { type: 'knob', name: 'Fall 1/2', range: '0–100', description: 'Fall time per channel' },
+    { type: 'knob', name: 'Rise 1/2', range: '0–100', description: 'Rise speed per channel, higher is faster' },
+    { type: 'knob', name: 'Fall 1/2', range: '0–100', description: 'Fall speed per channel, higher is faster' },
     { type: 'knob', name: 'Curve 1/2', range: 'log–lin–exp', description: 'Response curve shape' },
     { type: 'toggle', name: 'Cycle 1/2', description: 'Auto-retrigger on completion' },
     { type: 'knob', name: 'Atten 1–4', range: '0–100', description: 'Bipolar attenuverter per channel' },
@@ -281,7 +290,7 @@ export const MODULE_DEFS = {
     { type: 'input', name: 'resCV', signal: 'scalar', description: 'CV for resonance' },
     { type: 'output', name: 'out', signal: 'any', description: 'Filtered output' },
   ] },
-  transform: { component: TransformModule,   hp: 6,  u: 3, category: 'math',       label: 'Xform',       description: '3D transform processor for points geometry. Position X/Y, scale (0x to 2x), and rotation on X/Y/Z axes (0-360 degrees). Perspective projection flattens 3D to 2D output. 6 CV inputs for animating every parameter. Preserves signal metadata through the transform chain.', controls: [
+  transform: { component: TransformModule,   hp: 6,  u: 3, category: 'math',       label: 'Transform',       description: '3D transform processor for points geometry. Position X/Y, scale (0x to 2x), and rotation on X/Y/Z axes (0-360 degrees). Perspective projection flattens 3D to 2D output. 6 CV inputs for animating every parameter. Preserves signal metadata through the transform chain.', controls: [
     { type: 'knob', name: 'X', range: '0–100', description: 'Horizontal position' },
     { type: 'knob', name: 'Y', range: '0–100', description: 'Vertical position' },
     { type: 'knob', name: 'Scale', range: '0–2×', description: 'Size multiplier' },
@@ -342,26 +351,32 @@ export const MODULE_DEFS = {
     { type: 'input', name: 'zmCV', signal: 'scalar', description: 'Zoom CV' },
     { type: 'output', name: 'out', signal: 'points', description: 'Kaleidoscoped geometry' },
   ] },
-  s2v:       { component: S2VModule,         hp: 8,  u: 1, category: 'math',       label: 'S2V',         description: 'Converts scalar signals into visual points geometry. 5 display modes: bar, gauge, plot, meter, and scatter. Accepts 4 scalar inputs and generates a combined points output. Bridges the gap between CV signals and the visual display pipeline.', controls: [
+  s2v:       { component: S2VModule,         hp: 8,  u: 1, category: 'math',       label: 'Shape from numbers',         description: 'Converts scalar signals into visual points geometry. 5 display modes: bar, gauge, plot, meter, and scatter. Accepts 4 scalar inputs and generates a combined points output; gauge reads only a, and scatter only a and b. Bridges the gap between CV signals and the visual display pipeline.', controls: [
     { type: 'selector', name: 'Mode', options: 'bar, gauge, plot, meter, scatter', description: 'Visualization type' },
     { type: 'input', name: 'a–d', signal: 'scalar', description: '4 scalar inputs' },
     { type: 'output', name: 'out', signal: 'points', description: 'Visual geometry output' },
   ] },
-  v2s:       { component: V2SModule,         hp: 4,  u: 1, category: 'math',       label: 'V2S',         description: 'Converts visual points geometry back into scalar signals. Analyzes the incoming points data and extracts 4 measurements. Outputs point count, center X, center Y, and bounding area as independent scalars. Use it to create feedback loops where visuals drive modulation.', controls: [
+  v2s:       { component: V2SModule,         hp: 4,  u: 1, category: 'math',       label: 'Numbers from shape',         description: 'Converts visual points geometry back into scalar signals. Analyzes the incoming points data and extracts 4 measurements. Outputs point count, center X, center Y, and bounding area as independent scalars. Use it to create feedback loops where visuals drive modulation.', controls: [
     { type: 'input', name: 'in', signal: 'points', description: 'Geometry input' },
     { type: 'output', name: 'cnt', signal: 'scalar', description: 'Point count 0–100' },
     { type: 'output', name: 'x', signal: 'scalar', description: 'Center of mass X' },
     { type: 'output', name: 'y', signal: 'scalar', description: 'Center of mass Y' },
     { type: 'output', name: 'area', signal: 'scalar', description: 'Bounding box area' },
   ] },
+  smx3:      { component: SMX3Module,         hp: 8,  u: 3, category: 'math',       label: 'Matrix',        description: '3x3 matrix mixer routing 3 inputs (A/B/C) to 3 outputs (R/G/B) via 9 bipolar knobs. Knobs are centered at 50 where 0 inverts the signal and 100 passes it at unity. Combined color output merges all three output channels. Creates complex color transformations and cross-channel modulation.', controls: [
+    { type: 'knob', name: 'Ra–Bc', range: '0–100', description: '9 bipolar matrix weights (50 = zero)' },
+    { type: 'input', name: 'a/b/c', signal: 'scalar', description: '3 signal inputs' },
+    { type: 'output', name: 'r/g/b', signal: 'scalar', description: '3 weighted sum outputs' },
+    { type: 'output', name: 'clr', signal: 'color', description: 'Combined RGB color' },
+  ] },
 
   // Generators
-  rgb:       { component: RGBOscillatorModule,hp: 8,  u: 3, category: 'generators', label: 'RGB Osc',     description: 'Per-channel RGB color oscillator with independent control over each channel. Each channel has a CV input, rate knob, oscillator toggle (sine 0.1-10Hz), and color mode toggle. Individual R, G, and B scalar outputs plus a combined color output. Clock input syncs all oscillator phases simultaneously.', controls: [
+  rgb:       { component: RGBOscillatorModule,hp: 8,  u: 3, category: 'generators', label: 'RGB Osc',     description: 'Per-channel RGB color oscillator with independent control over each channel. Each channel has a CV input, rate knob, oscillator toggle (sine 0.1-10Hz), and color mode toggle. Individual R, G, and B scalar outputs plus a combined color output. Clock input matches the speed of all three oscillators to the clock.', controls: [
     { type: 'knob', name: 'R/G/B', range: '0–100', description: 'Per-channel rate or brightness' },
     { type: 'toggle', name: 'Osc R/G/B', description: 'Enable sine oscillator per channel' },
     { type: 'toggle', name: 'Clr R/G/B', description: 'Output as color signal vs scalar' },
     { type: 'input', name: 'r/g/b in', signal: 'scalar', description: 'CV per channel' },
-    { type: 'input', name: 'clk', signal: 'scalar', description: 'Reset oscillator phases' },
+    { type: 'input', name: 'clk', signal: 'scalar', description: 'Matches the oscillators to the clock' },
     { type: 'output', name: 'r/g/b out', signal: 'scalar|color', description: 'Per-channel output' },
     { type: 'output', name: 'color', signal: 'color', description: 'Combined RGB color' },
   ] },
@@ -405,12 +420,6 @@ export const MODULE_DEFS = {
     { type: 'input', name: 'rst', signal: 'scalar', description: 'Phase reset' },
     { type: 'output', name: 'out', signal: 'scalar', description: 'Ramp output 0–100' },
   ] },
-  smx3:      { component: SMX3Module,         hp: 8,  u: 3, category: 'generators', label: 'SMX3',        description: '3x3 matrix mixer routing 3 inputs (A/B/C) to 3 outputs (R/G/B) via 9 bipolar knobs. Knobs are centered at 50 where 0 inverts the signal and 100 passes it at unity. Combined color output merges all three output channels. Creates complex color transformations and cross-channel modulation.', controls: [
-    { type: 'knob', name: 'Ra–Bc', range: '0–100', description: '9 bipolar matrix weights (50 = zero)' },
-    { type: 'input', name: 'a/b/c', signal: 'scalar', description: '3 signal inputs' },
-    { type: 'output', name: 'r/g/b', signal: 'scalar', description: '3 weighted sum outputs' },
-    { type: 'output', name: 'clr', signal: 'color', description: 'Combined RGB color' },
-  ] },
   lineGen:   { component: LineGenModule,      hp: 6,  u: 3, category: 'generators', label: 'LineGen',     description: '2D geometric pattern generator with 5 modes: line, grid, circle, spiral, and lissajous. Frequency, density (2-16 elements), and speed knobs each with CV input. Generates animated geometric patterns as points output. Density controls how many elements appear in each pattern.', controls: [
     { type: 'selector', name: 'Shape', options: 'line, grid, circle, spiral, lissajous', description: '2D pattern type' },
     { type: 'knob', name: 'Freq', range: '0.5–10', description: 'Pattern complexity with CV' },
@@ -418,7 +427,7 @@ export const MODULE_DEFS = {
     { type: 'knob', name: 'Speed', range: '0–100', description: 'Animation rate with CV' },
     { type: 'output', name: 'out', signal: 'points', description: '2D pattern geometry' },
   ] },
-  radialGen: { component: RadialGenModule,   hp: 12, u: 3, category: 'generators', label: 'Radial',      description: 'Harmonic radial shape generator with 7 presets: default, circle, triangle, rectangle, star, hexagon, and random. 6 parameter knobs each with CV input for detailed shape control. Internal LFO with 4 wave shapes animates parameters. Symmetry X/Y mirroring, fill, grid, and aspect lock toggles shape the final output.', controls: [
+  radialGen: { component: RadialGenModule,   hp: 12, u: 3, category: 'generators', label: 'Radial',      description: 'Harmonic radial shape generator with 7 presets: default, circle, triangle, rectangle, star, hexagon, and random. 6 parameter knobs each with CV input for detailed shape control. A wave with 4 shapes bends the outline; the shape does not move by itself. Symmetry X/Y mirroring, fill, grid, and aspect lock toggles shape the final output.', controls: [
     { type: 'selector', name: 'Preset', options: 'default, circle, triangle, rect, star, hex, random', description: 'Shape preset' },
     { type: 'knob', name: 'Rad/Amp/Frq/Res/Scl/Rot', range: '0–100', description: '6 shape parameters with CV' },
     { type: 'selector', name: 'LFO Wave', options: 'sin, tri, sqr, random', description: 'Internal LFO shape' },
@@ -427,7 +436,7 @@ export const MODULE_DEFS = {
     { type: 'toggle', name: 'Fill/Grid/1:1', description: 'Output shape options' },
     { type: 'output', name: 'out', signal: 'points', description: 'Radial shape geometry' },
   ] },
-  modGen:    { component: ModulatorGenModule, hp: 14, u: 3, category: 'generators', label: 'Modulator',   description: 'Breathing concentric circle generator with frequency modulation. 6 shape parameter sliders each with CV input control the ring geometry. Breath LFO with time, amplitude, and speed parameters animates the pattern. Quantize, absolute, and freeze toggles alter the output behavior. Stroke width is controllable for varying line thickness.', controls: [
+  modGen:    { component: ModulatorGenModule, hp: 14, u: 3, category: 'generators', label: 'Rings',   description: 'Breathing concentric circle generator with frequency modulation. 6 shape parameter sliders each with CV input control the ring geometry. Breath LFO with time, amplitude, and speed parameters animates the pattern. Quantize, absolute, and freeze toggles alter the output behavior. Stroke width is controllable for varying line thickness.', controls: [
     { type: 'slider', name: 'Int/Frq/Sep/Scl/Cir/Res', range: '0–100', description: '6 shape parameters with CV' },
     { type: 'slider', name: 'Breath/Bam/Spd', range: '0–100', description: 'Breath LFO controls with CV' },
     { type: 'toggle', name: 'Absolute', description: 'Change intensity interaction' },
@@ -448,13 +457,13 @@ export const MODULE_DEFS = {
     { type: 'output', name: 'ptrn', signal: 'points', description: 'Pattern output' },
     { type: 'output', name: 'wave', signal: 'points', description: 'Wave output' },
   ] },
-  generator2:{ component: Generator2Module,   hp: 10, u: 3, category: 'generators', label: 'Gen Hifi',    description: 'Hi-fi texture generator with per-algorithm continuous geometry. Modes include pattern, wave, gradient, and color generation. Internal LFO modulates parameters automatically. HSL color mode with harmony sub-types: monochromatic, complementary, analogous, and triadic. Wave mode provides amplitude, duty, and offset controls with CV inputs.', controls: [
+  generator2:{ component: Generator2Module,   hp: 10, u: 3, category: 'generators', label: 'Gen Hifi',    description: 'Hi-fi texture generator with per-algorithm continuous geometry. Modes include pattern, wave, gradient, and color generation. Internal LFO modulates the speed, and its own speed follows the clock input. HSL color mode with harmony sub-types: monochromatic, complementary, analogous, and triadic. Wave mode provides amplitude, duty, and offset controls with CV inputs.', controls: [
     { type: 'selector', name: 'Mode', options: 'gradient, pattern, wave, color', description: 'Generator algorithm' },
     { type: 'knob', name: 'p1–p4', range: '0–100', description: 'Per-mode parameters with CV' },
     { type: 'knob', name: 'Amp/Dty/Ofs', range: '0–100', description: 'Wave mode controls with CV' },
     { type: 'knob', name: 'H/S/L', range: '0–100', description: 'HSL color controls' },
     { type: 'toggle', name: 'Animate/LFO/Dir', description: 'Animation and LFO toggles' },
-    { type: 'input', name: 'clk', signal: 'scalar', description: 'Reset LFO phase' },
+    { type: 'input', name: 'clk', signal: 'scalar', description: 'Matches the LFO to the clock' },
     { type: 'output', name: 'out', signal: 'points', description: 'Geometry output' },
     { type: 'output', name: 'clr', signal: 'color', description: 'Color output from HSL' },
   ] },
@@ -483,7 +492,7 @@ export const MODULE_DEFS = {
     { type: 'knob', name: 'Resolution', range: '8–256', description: 'Grid size with CV' },
     { type: 'knob', name: 'Speed', range: '0.5–30.5 gen/s', description: 'Simulation rate with CV' },
     { type: 'knob', name: 'Density', range: '0–100%', description: 'Seed fill percentage with CV' },
-    { type: 'knob', name: 'Zoom', range: '1–4×', description: 'Preview canvas zoom' },
+    { type: 'knob', name: 'Zoom', range: '1–4×', description: 'Zoom, on the preview and on the output' },
     { type: 'toggle', name: 'Wrap', description: 'Toroidal grid edges' },
     { type: 'button', name: 'Seed A/B', description: 'Random or smart re-seed' },
     { type: 'input', name: 'clk', signal: 'scalar', description: 'External clock advances one generation' },
@@ -501,10 +510,10 @@ export const MODULE_DEFS = {
     { type: 'output', name: 'a', signal: 'any', description: 'Pass-through of input A' },
     { type: 'output', name: 'b', signal: 'any', description: 'Pass-through of input B' },
   ] },
-  oscilloscope:{ component: OscilloscopeModule, hp: 28, u: 3, category: 'display',   label: 'Scope+',      description: 'Expression-driven oscilloscope. Owns its signal source so it can sample forward in time and render the future curve before the playhead reaches it. Red dashed reference lines mark Min/Max; actual min/mid/max of the curve are labeled in gray. Expression text input with Examples and Reference dropdowns for quick insertion of waves, functions, variables, curves, range presets, and speed variants. Fit auto-ranges Min/Max to the curve extents. Polarity button toggles between unipolar (0..100) and bipolar (-100..100) display. CV inputs a and b are available as variables inside the expression. Clock input resets time on rising edge.', controls: [
+  oscilloscope:{ component: OscilloscopeModule, hp: 28, u: 3, category: 'display',   label: 'Expr Scope',      description: 'Expression-driven oscilloscope. Owns its signal source so it can sample forward in time and render the future curve before the playhead reaches it. Red dashed reference lines mark Min/Max; actual min/mid/max of the curve are labeled in gray. Expression text input with Examples and Reference dropdowns for quick insertion of waves, functions, variables, curves, range presets, and speed variants. Fit auto-ranges Min/Max to the curve extents. Polarity button toggles between unipolar (0..100) and bipolar (-100..100) display. CV inputs a and b are available as variables inside the expression. The rst input resets time on a rising edge.', controls: [
     { type: 'input', name: 'a', signal: 'scalar', description: 'CV input referenced as `a` in expression' },
     { type: 'input', name: 'b', signal: 'scalar', description: 'CV input referenced as `b` in expression' },
-    { type: 'input', name: 'clk', signal: 'scalar', description: 'Clock reset — t returns to 0 on rising edge' },
+    { type: 'input', name: 'rst', signal: 'scalar', description: 'Reset: t returns to 0 on rising edge' },
     { type: 'output', name: 'out', signal: 'scalar', description: 'Evaluated expression, clamped to -100 to +100' },
     { type: 'text', name: 'expression', description: 'Math expression compiled and evaluated per frame. Default `wave(t)`.' },
     { type: 'dropdown', name: 'Ex', description: 'Examples — 21 ready-made expressions. Selecting replaces the expression.' },
@@ -512,7 +521,7 @@ export const MODULE_DEFS = {
     { type: 'button', name: 'Fit', description: 'Auto-range Min/Max to the curve extents' },
     { type: 'button', name: 'Polarity', description: 'Toggle UNI (0..100) vs bipolar (-100..100) display' },
     { type: 'button', name: 'Reset', description: 'Reset Min/Max/Sec/Ofs to defaults (0/100/5/0)' },
-    { type: 'numeric', name: 'Min/Max', range: 'any', description: 'Vertical range of the display; also the clamp for the output' },
+    { type: 'numeric', name: 'Min/Max', range: 'any', description: 'Vertical range of the display; the output is not clamped to it' },
     { type: 'numeric', name: 'Sec', description: 'Duration of the display window in seconds' },
     { type: 'numeric', name: 'Ofs', description: 'Time offset (pan) for the display' },
   ] },
@@ -524,16 +533,7 @@ export const MODULE_DEFS = {
     { type: 'output', name: 'a', signal: 'any', description: 'Pass-through of input A' },
     { type: 'output', name: 'b', signal: 'any', description: 'Pass-through of input B' },
   ] },
-  raster:    { component: RasterModule,       hp: 12, u: 3, category: 'display',    label: 'Raster',      description: 'Last-stop pixel display. Renders the input signal to pixels and applies raster-domain effects: video feedback, smear, blur, slitscan, ordered dither, and ascii. Amount knob with CV drives the active effect, res sets cell or band density, fade sets feedback persistence. Terminal module — no outputs; the wire protocol stays vector.', controls: [
-    { type: 'selector', name: 'Mode', description: 'fb / smr / blr / slit / dith / ascii' },
-    { type: 'knob', name: 'Amount', range: '0–100', description: 'Effect intensity (CV: amt)' },
-    { type: 'knob', name: 'Res', range: '0–100', description: 'Cell / band density for slit, dith, ascii; feedback rotation in fb (50 = none)' },
-    { type: 'knob', name: 'Fade', range: '0–100', description: 'History persistence for fb and smr' },
-    { type: 'input', name: 'in', signal: 'any', description: 'Signal to rasterize' },
-    { type: 'input', name: 'amt', signal: 'scalar', description: 'Effect amount CV' },
-    { type: 'input', name: 'pen', signal: 'pen', description: 'Vector render style' },
-  ] },
-  slitEcho:  { component: SlitEchoModule,     hp: 24, u: 3, category: 'display',    label: 'Slit-Echo',   description: 'Analog TV emulator — the raster descendant of Magneto. Broadcast repeater chain with per-generation softening, vidicon persistence trails with howl-around spin, slitscan time displacement over a 48-frame ring, and an analog hacking layer: scanline skew, Paik wobbulator wave, vertical roll, chroma split, VHS dropout/tracking, CRT scanline dress, and trigger-kicked sync tear. All sections run simultaneously as knobs, like a real signal chain. Terminal module — no outputs.', controls: [
+  slitEcho:  { component: SlitEchoModule,     hp: 24, u: 3, category: 'raster',    label: 'Slit-Echo',   description: 'Analog TV emulator — the raster descendant of Magneto. Broadcast repeater chain with per-generation softening, vidicon persistence trails with howl-around spin, slitscan time displacement over a 48-frame ring, and an analog hacking layer: scanline skew, Paik wobbulator wave, vertical roll, chroma split, VHS dropout/tracking, CRT scanline dress, and trigger-kicked sync tear. All sections run simultaneously as knobs, like a real signal chain. The finished picture goes out on out.', controls: [
     { type: 'knob', name: 'Spin', range: '±100', description: 'Rotation inside the persistence loop (howl-around)' },
     { type: 'knob', name: 'Wob', range: '0–100', description: 'Wobbulator — vertical scanline wave (CV: wob)' },
     { type: 'knob', name: 'CRT', range: '0–100', description: 'Scanlines + vignette dress' },
@@ -551,6 +551,7 @@ export const MODULE_DEFS = {
     { type: 'input', name: 'in', signal: 'any', description: 'Signal to broadcast' },
     { type: 'input', name: 'trig', signal: 'scalar', description: 'Sync tear kick' },
     { type: 'input', name: 'pen', signal: 'pen', description: 'Vector render style' },
+    { type: 'output', name: 'out', signal: 'raster', description: 'The finished picture' },
   ] },
   output:    { component: OutputModule,       hp: 16, u: 3, category: 'display',    label: 'Output',      description: '4-layer compositing display as the final render destination. Inputs a, b, c, and d are layered with background brightness controlled by knob and CV. Pen input styles the rendering. No outputs, making it a terminal module. 128-sample per-channel history for signal monitoring.', controls: [
     { type: 'knob', name: 'Background', range: '0–100', description: 'Background brightness (black to white)' },
@@ -568,8 +569,8 @@ export const MODULE_DEFS = {
     { type: 'knob', name: 'Background', range: '0–100', description: 'Canvas background brightness' },
     { type: 'input', name: 'a/b/c/d', signal: 'any', description: '4 channel inputs' },
     { type: 'input', name: 'pen', signal: 'pen', description: 'Drawing style' },
-    { type: 'output', name: 'snd1/snd2', signal: 'any', description: 'Send bus outputs' },
-    { type: 'output', name: 'out', signal: 'any', description: 'Master output' },
+    { type: 'output', name: 'snd1/snd2', signal: 'any', description: 'The first channel turned up on that send, not a sum' },
+    { type: 'output', name: 'out', signal: 'any', description: 'The first live channel, passed on; the mix is on the screen' },
   ] },
   recorder:  { component: RecorderModule,   hp: 20, u: 3, category: 'display',    label: 'Recorder',    description: 'Video export module with realtime and offline rendering modes. Records patch output to WebM video at 720p to 4K resolution. 7 aspect ratios (1:1, 3:5, 4:5, 9:16, 16:9, 5:3, 5:4) and 30 or 60fps. Offline mode steps frame-by-frame with fixed timing to guarantee smooth output even from heavy patches. 4 compositing inputs with pen and background control.', controls: [
     { type: 'selector', name: 'Resolution', options: '720, 1080, 1440, 2160', description: 'Output pixel height' },
@@ -583,11 +584,79 @@ export const MODULE_DEFS = {
     { type: 'input', name: 'bg', signal: 'scalar', description: 'Background brightness CV' },
   ] },
 
+  // Raster (plan 23): pictures on the cable, drawn on the graphics card
+  rasterize: { component: RasterizeModule,  hp: 6,  u: 3, category: 'raster',     label: 'Rasterize',   description: 'The way across from the math side to the raster side. Draws the signal on its input as a picture at the working size, once a frame, on a clear ground. Everything after it is a raster module or a display.', controls: [
+    { type: 'input', name: 'in', signal: 'any', description: 'Signal to draw' },
+    { type: 'input', name: 'pen', signal: 'pen', description: 'Drawing style' },
+    { type: 'output', name: 'out', signal: 'raster', description: 'The picture' },
+  ] },
+  fx:        { component: FxModule,          hp: 12, u: 3, category: 'raster',     label: 'FX',          description: 'A picture through four slots in order, each slot one effect with its own knobs. A slot whose knobs change nothing is skipped. The face shows one slot at a time. Four modulation inputs each point at one knob of any slot, with a depth.', controls: [
+    { type: 'selector', name: 'Slot', options: '1, 2, 3, 4, mod, mem', description: 'The slot on the face, where the modulation inputs point, or the memories' },
+    { type: 'selector', name: 'Unit', description: 'The effect in that slot' },
+    { type: 'knob', name: 'Unit knobs', description: 'Up to seven, named by the unit' },
+    { type: 'selector', name: 'm1–m4', description: 'The knob each modulation input moves' },
+    { type: 'button', name: '1–9, store', description: 'Nine memories of the four slots, saved with the patch. A press loads one; store, then a press, stores' },
+    { type: 'knob', name: 'm1–m4 dep', range: '±100', description: 'How far it moves it' },
+    { type: 'input', name: 'in', signal: 'raster', description: 'The picture' },
+    { type: 'input', name: 'm1/m2/m3/m4', signal: 'scalar', description: 'Modulation' },
+    { type: 'output', name: 'out', signal: 'raster', description: 'The picture after the four slots' },
+  ] },
+  mix:       { component: MixModule,         hp: 20, u: 3, category: 'raster',     label: 'Mix',         description: 'Four pictures into one. Each has a level with a CV input and one of sixteen blends; a is the bottom layer. A send is a cable into a Mix.', controls: [
+    { type: 'knob', name: 'Level a–d', range: '0–100', description: 'How much of that picture (CV: la, lb, lc, ld)' },
+    { type: 'selector', name: 'Mode a–d', options: 'normal, multiply, screen, overlay, darken, lighten, dodge, burn, hard, soft, diff, excl, hue, sat, color, lum', description: 'How it blends with what is under it' },
+    { type: 'input', name: 'a/b/c/d', signal: 'raster', description: 'The four pictures' },
+    { type: 'output', name: 'out', signal: 'raster', description: 'The mix' },
+  ] },
+  tape:      { component: TapeModule,        hp: 20, u: 3, category: 'raster',     label: 'Tape',        description: 'A frame delay with four heads over a two second tape. The heads read at a quarter, a half, three quarters and the whole of Time; each has a level, a mode (play, hold, reverse, skip, pause) and a tint. Repeats puts the heads back on the tape. The tape wears: age, crinkle, clr, wow and spring. Hold stops the tape and keeps its picture going out. The face shows one group at a time.', controls: [
+    { type: 'selector', name: 'Page', options: 'tape, heads, wear, mod', description: 'The group on the face' },
+    { type: 'knob', name: 'Time', range: '0.05–2 s', description: 'How far back the fourth head reads' },
+    { type: 'knob', name: 'Speed', range: '25–200%', description: 'A faster tape, a shorter echo' },
+    { type: 'knob', name: 'Rpt', range: '0–100', description: 'How much of the heads goes back on the tape' },
+    { type: 'knob', name: 'Dry / Wet / Rec', range: '0–100', description: 'The input, the heads, and how much input is recorded' },
+    { type: 'toggle', name: 'Hold', description: 'Stops the tape; the picture keeps going out' },
+    { type: 'knob', name: 'Lvl 1–4', range: '0–100', description: 'Each head\'s level' },
+    { type: 'selector', name: 'Mode 1–4', options: 'play, hold, rev, skip, pause', description: 'Each head\'s mode' },
+    { type: 'selector', name: 'Tint', options: 'none, 70s, neon, mono', description: 'A colour a head' },
+    { type: 'knob', name: 'Age / Crnk / Clr / Wow / Sprg', range: '0–100', description: 'The tape\'s wear' },
+    { type: 'input', name: 'in', signal: 'raster', description: 'The picture' },
+    { type: 'input', name: 'm1/m2/m3/m4', signal: 'scalar', description: 'Modulation' },
+    { type: 'output', name: 'out', signal: 'raster', description: 'The input and the heads' },
+    { type: 'output', name: 'h1/h2/h3/h4', signal: 'raster', description: 'Each head alone' },
+  ] },
+  feedback: { component: FeedbackModule, hp: 6, u: 3, category: 'raster', label: 'Feedback', description: 'The picture over its own past. The old picture fades by Decay, a rate per second, and wherever the two meet the brighter one is kept. Freeze holds the frame.', controls: [
+    { type: 'knob', name: 'Decay', range: '0–100', description: 'How fast the past fades' },
+    { type: 'knob', name: 'Mix', range: '0–100', description: 'The input alone, to the trail' },
+    { type: 'toggle', name: 'Freeze', description: 'Holds the frame' },
+    { type: 'input', name: 'in', signal: 'raster', description: 'The picture' },
+    { type: 'output', name: 'out', signal: 'raster', description: 'The picture' },
+  ] },
+  color: { component: ColorModule, hp: 10, u: 3, category: 'raster', label: 'Color', description: 'Hue, saturation, brightness, contrast, invert, scale, rotate and blur on a picture. With every knob at rest the picture goes through untouched.', controls: [
+    { type: 'knob', name: 'Hue / Rot', range: '-180–180', description: 'Turn the hue, turn the picture' },
+    { type: 'knob', name: 'Sat / Bri / Con', range: '0–200', description: 'Saturation, brightness, contrast' },
+    { type: 'knob', name: 'Inv / Blur', range: '0–100', description: 'Invert and blur' },
+    { type: 'knob', name: 'Scale', range: '10–400', description: 'Size about the centre' },
+    { type: 'input', name: 'in', signal: 'raster', description: 'The picture' },
+    { type: 'output', name: 'out', signal: 'raster', description: 'The picture' },
+  ] },
+  rastergen: { component: RasterGeneratorModule, hp: 20, u: 3, category: 'raster', label: 'Gen Picture', description: 'Four slots, each one of seven engines: noise, field, wave, pattern, gradient, color and particles. The slots are layered with screen. The face shows one slot at a time; the mod page points the four m inputs.', controls: [
+    { type: 'selector', name: 'Slot', options: '1, 2, 3, 4, mod', description: 'The slot on the face' },
+    { type: 'selector', name: 'Engine', options: 'noise, field, wave, pattern, gradient, color, particles', description: 'The engine in the slot' },
+    { type: 'knob', name: 'Level / Hue / Sat', range: '0–100', description: 'The level and tint of the slot' },
+    { type: 'input', name: 'm1/m2/m3/m4', signal: 'scalar', description: 'Modulation' },
+    { type: 'output', name: 'o1/o2/o3/o4', signal: 'raster', description: 'Each slot alone' },
+    { type: 'output', name: 'out', signal: 'raster', description: 'The picture' },
+  ] },
+  input: { component: InputModule, hp: 8, u: 3, category: 'raster', label: 'Input', description: 'A camera, a video file, an image or an SVG as a picture. Pick a file with the button or drop one on the module. A patch saves the kind, the camera and the file\'s name, not the file.', controls: [
+    { type: 'selector', name: 'Kind', options: 'file, camera', description: 'Where the picture comes from' },
+    { type: 'selector', name: 'Cam', options: '1–4', description: 'Which camera' },
+    { type: 'output', name: 'out', signal: 'raster', description: 'The picture' },
+  ] },
+
   // Utility
   patch:     { component: PatchModule,        hp: 6,  u: 1, category: 'utility',    label: 'Patch',       description: 'Preset manager with dropdown selector for organizing patches. Load, save, and clear buttons for patch management. Save adds the full patch to the library, including connections, enabled modules, and console state, and syncs it when signed in. Export and Import move a patch as a file. Cable count display shows the current number of active patch connections.', controls: [
     { type: 'selector', name: 'Preset', description: 'Patch preset selector' },
     { type: 'button', name: 'Load', description: 'Load selected patch' },
-    { type: 'button', name: 'Save', description: 'Save current state to clipboard' },
+    { type: 'button', name: 'Save', description: 'Save the patch to the library' },
     { type: 'button', name: 'Clear', description: 'Clear all connections' },
   ] },
   power:     { component: PowerModule,       hp: 4,  u: 1, category: 'utility',    label: 'Power',       description: 'Master power rocker switch with an animated toggle indicator. All-modules mute toggle enables or disables every module in the rack simultaneously. Controls the case-level power context shared across the system. Essential for quickly silencing or resuming the entire patch.', controls: [
@@ -601,10 +670,11 @@ export const MODULE_DEFS = {
   ] },
 }
 
-export const CATEGORIES = ['control', 'math', 'generators', 'display', 'utility']
+export const CATEGORIES = ['control', 'math', 'generators', 'display', 'raster', 'utility']
 
 export function getModulesByCategory(category) {
   return Object.entries(MODULE_DEFS)
     .filter(([, def]) => def.category === category)
     .map(([type, def]) => ({ type, ...def }))
 }
+import { attachSides } from './sides.js'; attachSides(MODULE_DEFS) // each def's `side` (plan 28, 6.1)

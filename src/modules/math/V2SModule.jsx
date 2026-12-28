@@ -7,29 +7,37 @@ import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import { scalar } from '../../hooks/signals'
 import Module from '../utility/Module'
-import Divider from '@kolkrabbi/kol-component/atoms/Divider'
-import LabeledJack from '../parametric/LabeledJack'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
+import { Divider } from '@kolkrabbi/kol-component'
+import { LabeledJack } from '@kolkrabbi/kol-hardware'
+import JackSocket from '../utility/JackSocket'
 
+/* the face is this repo's: KOL's `ModuleV2S` wraps `area` onto a third row, below the panel's edge */
 function V2SPanel({ enabled, onToggle, id, inConn, inRef, cntRef, xRef, yRef, areaRef }) {
+  const outs = [['cnt', cntRef], ['x', xRef], ['y', yRef], ['area', areaRef]]
   return (
-    <Module label="V2S" enabled={enabled} onToggle={onToggle} u={1}>
-      <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%', padding: '4px 4px', gap: 4 }}>
-        <LabeledJack type="in" port="in" moduleId={id} active={inConn} signalRef={inRef} label="in" labelPosition="right" />
+    <Module label="Nums" enabled={enabled} onToggle={onToggle} u={1}>
+      <div className="flex h-full flex-col justify-between p-1">
+        <LabeledJack jackComponent={JackSocket} type="in" port="in" moduleId={id} active={inConn} signalRef={inRef} label="in" labelPosition="right" />
         <Divider />
-        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }}>
-          <LabeledJack type="out" port="cnt" moduleId={id} signalRef={cntRef} label="cnt" />
-          <LabeledJack type="out" port="x" moduleId={id} signalRef={xRef} label="x" />
-          <LabeledJack type="out" port="y" moduleId={id} signalRef={yRef} label="y" />
-          <LabeledJack type="out" port="area" moduleId={id} signalRef={areaRef} label="area" />
+        <div className="grid grid-cols-2 justify-items-center gap-y-1">
+          {outs.map(([port, ref]) => <LabeledJack key={port} jackComponent={JackSocket} type="out" port={port} moduleId={id} signalRef={ref} label={port} />)}
         </div>
       </div>
     </Module>
   )
 }
 
-export default function V2SModule({ id = 'v2s1', init, preview }) {
-  if (preview) return <V2SPanel enabled={false} onToggle={() => {}} id={id} inConn={false} inRef={{ current: null }} cntRef={{ current: null }} xRef={{ current: null }} yRef={{ current: null }} areaRef={{ current: null }} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function V2SModule(props) {
+  return props.preview ? <V2SModulePreview {...props} /> : <V2SModuleLive {...props} />
+}
+
+function V2SModulePreview({ id = 'v2s1' }) {
+  return <V2SPanel enabled={false} onToggle={() => {}} id={id} inConn={false} inRef={{ current: null }} cntRef={{ current: null }} xRef={{ current: null }} yRef={{ current: null }} areaRef={{ current: null }} />
+}
+
+function V2SModuleLive({ id = 'v2s1' }) {
 
   const [enabled, setEnabled] = useModuleEnabled()
   const cp = useConnectedPorts(id)

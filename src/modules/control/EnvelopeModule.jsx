@@ -1,45 +1,37 @@
 // EnvelopeModule — ADSR envelope generator. The front is monitor's; the envelope math is the KOL's
 // `createEnvelope()` (kol-hardware/signal), the same engine its EnvelopeGenerator and scopes draw.
 // 6HP
+// The face is KOL's `ModuleEnvelope` (kol-hardware; kol-ds-ui plan-2026-12-09-fxr-forks-home 4.4); the engine, state and
+// wiring are this repo's.
 
 import { useState, useRef } from 'react'
 import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import { scalar, readScalar } from '../../hooks/signals'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import Knob from '../parametric/Knob'
-import Toggle from '../parametric/Toggle'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
 import { createEnvelope } from '@kolkrabbi/kol-hardware/signal'
+import JackSocket from '../utility/JackSocket'
+import { ModuleEnvelope } from '@kolkrabbi/kol-hardware'
 
-function EnvelopePanel({ attack, decay, sustain, release, cycle, enabled, onToggle, onAttackChange, onDecayChange, onSustainChange, onReleaseChange, onCycleChange, id, clkConnected, clkInRef, gateConnected, gateInRef, outRef }) {
+function EnvelopePanel({ enabled, onToggle, ...face }) {
   return (
     <Module label="Env" enabled={enabled} onToggle={onToggle}>
-      <div style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'center',
-        justifyContent: 'space-between', height: '100%', padding: '4px 0',
-      }}>
-        {/* Top row: CYC toggle + TRIG jack — children top-aligned */}
-        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: 12 }}>
-          <Toggle value={cycle} onChange={onCycleChange} label="cyc" padding={0} />
-          <LabeledJack type="in" port="trig" moduleId={id} active={clkConnected} signalRef={clkInRef} label="trig" size="sm" />
-        </div>
-        <Knob value={attack} onChange={onAttackChange} label="A" />
-        <Knob value={decay} onChange={onDecayChange} label="D" />
-        <Knob value={sustain} onChange={onSustainChange} label="S" />
-        <Knob value={release} onChange={onReleaseChange} label="R" />
-        <div style={{ display: 'flex', gap: 8 }}>
-          <LabeledJack type="in" port="gate" moduleId={id} active={gateConnected} signalRef={gateInRef} label="gate" />
-          <LabeledJack type="out" port="out" moduleId={id} signalRef={outRef} label="out" />
-        </div>
-      </div>
+      <ModuleEnvelope jack={JackSocket} {...face} />
     </Module>
   )
 }
 
-export default function EnvelopeModule({ id = 'env1', init, preview }) {
-  if (preview) return <EnvelopePanel attack={10} decay={30} sustain={70} release={50} cycle={false} enabled={false} onToggle={() => {}} onAttackChange={() => {}} onDecayChange={() => {}} onSustainChange={() => {}} onReleaseChange={() => {}} onCycleChange={() => {}} id={id} clkConnected={false} clkInRef={{ current: null }} gateConnected={false} gateInRef={{ current: null }} outRef={{ current: null }} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function EnvelopeModule(props) {
+  return props.preview ? <EnvelopeModulePreview {...props} /> : <EnvelopeModuleLive {...props} />
+}
+
+function EnvelopeModulePreview({ id = 'env1' }) {
+  return <EnvelopePanel attack={10} decay={30} sustain={70} release={50} cycle={false} enabled={false} onToggle={() => {}} onAttackChange={() => {}} onDecayChange={() => {}} onSustainChange={() => {}} onReleaseChange={() => {}} onCycleChange={() => {}} id={id} clkConnected={false} clkInRef={{ current: null }} gateConnected={false} gateInRef={{ current: null }} outRef={{ current: null }} />
+}
+
+function EnvelopeModuleLive({ id = 'env1', init }) {
 
   const [attack, setAttack] = useState(init?.attack ?? 10)    // 0-100 maps to 0-2s
   const [decay, setDecay] = useState(init?.decay ?? 30)

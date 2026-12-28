@@ -17,13 +17,17 @@ export const DOT_GRID_BG = {
   backgroundSize: `${DOT_GRID_SIZE}px ${DOT_GRID_SIZE}px`,
 }
 
-/** Returns whether the grid is on; installs the `g` toggle while mounted. */
-export function useDotGrid(pageDefault = false) {
+/** Sets the grid from a control (the stage's Grid dots switch), the same store the `g` key writes. */
+export const setDotGrid = (on) => { override = on; emit() }
+
+/** Returns whether the grid is on; installs the `g` toggle while mounted, unless `key` is false (the Field, where G groups). */
+export function useDotGrid(pageDefault = false, key = true) {
   const ov = useSyncExternalStore(
     (cb) => { listeners.push(cb); return () => { listeners = listeners.filter(l => l !== cb) } },
     () => override,
   )
   useEffect(() => {
+    if (!key) return
     const onKey = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       if (e.target.closest('input, textarea')) return
@@ -31,6 +35,6 @@ export function useDotGrid(pageDefault = false) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [pageDefault])
+  }, [pageDefault, key])
   return ov ?? pageDefault
 }

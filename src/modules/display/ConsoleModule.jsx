@@ -1,5 +1,7 @@
 // ConsoleModule — 4-channel mixing console with 2 send/return + master output
 // 48HP — endpoint for compositing, routing, and display
+// The face is KOL's `ModuleConsole` (kol-hardware; kol-ds-ui plan-2026-12-09-fxr-forks-home 4.4); the engine, state and
+// wiring are this repo's.
 
 import { useRef, useState } from 'react'
 import { useCanvasLoop } from '../../hooks/useCanvasLoop'
@@ -7,13 +9,11 @@ import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import { readCv } from '../../hooks/signals'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import Knob from '../parametric/Knob'
-import Fader from '../parametric/Fader'
-import Toggle from '../parametric/Toggle'
-import Divider from '@kolkrabbi/kol-component/atoms/Divider'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
 import { drawSignal } from './drawSignal'
+import JackSocket from '../utility/JackSocket'
+import { ModuleConsole } from '@kolkrabbi/kol-hardware'
+import Face from '../../field/Face.jsx'
 
 const BUF_LEN = 128
 const CHS = ['a', 'b', 'c', 'd']
@@ -26,96 +26,25 @@ function scaleSignal(sig, lvl) {
   return { ...sig, opacity: lvl }
 }
 
-function ConsolePanel({ canvasRef, lvlA, lvlB, lvlC, lvlD, s1A, s1B, s1C, s1D, s2A, s2B, s2C, s2D, rtn1, rtn2, muteA, muteB, muteC, muteD, send1On, send2On, bg, trails, masterLvl, mstS1, mstS2, masterOn, enabled, onToggle, setLvlA, setLvlB, setLvlC, setLvlD, setS1A, setS1B, setS1C, setS1D, setS2A, setS2B, setS2C, setS2D, setRtn1, setRtn2, setMuteA, setMuteB, setMuteC, setMuteD, setSend1On, setSend2On, setBg, setTrails, setMasterLvl, setMstS1, setMstS2, setMasterOn, id, chConns, chRefs, rtn1Conn, rtn1InRef, rtn2Conn, rtn2InRef, penConn, penRef, bgConn, bgInRef, mstBgConn, mstBgRef, send1Ref, send2Ref, masterOutRef }) {
-  const lvls = [lvlA, lvlB, lvlC, lvlD]
-  const setLvls = [setLvlA, setLvlB, setLvlC, setLvlD]
-  const s1s = [s1A, s1B, s1C, s1D]
-  const setS1s = [setS1A, setS1B, setS1C, setS1D]
-  const s2s = [s2A, s2B, s2C, s2D]
-  const setS2s = [setS2A, setS2B, setS2C, setS2D]
-  const mutes = [muteA, muteB, muteC, muteD]
-  const setMutes = [setMuteA, setMuteB, setMuteC, setMuteD]
-
-  const ch = { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between', gap: 3 }
-
+function ConsolePanel({ enabled, onToggle, ...face }) {
   return (
     <Module label="Console" enabled={enabled} onToggle={onToggle}>
-      <div style={{ display: 'flex', height: '100%', gap: 12, padding: '4px 2px 4px 12px' }}>
-
-        {/* 4 Channel strips with dividers */}
-        {CHS.map((ci, i) => (
-          <div key={ci} style={{ display: 'contents' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', gap: 3 }}>
-              <LabeledJack type="in" port={ci} moduleId={id} active={chConns[ci]} signalRef={{ get current() { return chRefs.current[ci] } }} label={ci} />
-              <Knob value={s1s[i]} onChange={setS1s[i]} label="s1" />
-              <Knob value={s2s[i]} onChange={setS2s[i]} label="s2" />
-              <div style={{ flex: 1, display: 'flex', alignItems: 'stretch', padding: '16px 0' }}>
-                <Fader value={lvls[i]} onChange={setLvls[i]} direction="vertical" height="100%" />
-              </div>
-              <Toggle value={!mutes[i]} onChange={() => setMutes[i](!mutes[i])} label="on" size="sm" />
-            </div>
-            {i < 3 && <Divider variant="vertical" height="fill" />}
-          </div>
-        ))}
-
-        <Divider variant="vertical" height="fill" />
-
-        {/* Send/Return section */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between', height: '100%', gap: 4 }}>
-          <div style={{ ...ch, flex: 1 }}>
-            <Toggle value={send1On} onChange={setSend1On} label="R1" size="sm" />
-            <LabeledJack type="out" port="snd1" moduleId={id} signalRef={send1Ref} label="snd" />
-            <LabeledJack type="in" port="rtn1" moduleId={id} active={rtn1Conn} signalRef={rtn1InRef} label="rtn" />
-            <Knob value={rtn1} onChange={setRtn1} label="rtn" />
-          </div>
-          <Divider className="py-4" />
-          <div style={{ ...ch, flex: 1 }}>
-            <Toggle value={send2On} onChange={setSend2On} label="R2" size="sm" />
-            <LabeledJack type="out" port="snd2" moduleId={id} signalRef={send2Ref} label="snd" />
-            <LabeledJack type="in" port="rtn2" moduleId={id} active={rtn2Conn} signalRef={rtn2InRef} label="rtn" />
-            <Knob value={rtn2} onChange={setRtn2} label="rtn" />
-          </div>
-        </div>
-
-        <Divider variant="vertical" height="fill" />
-
-        {/* Master strip */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', gap: 3 }}>
-          <LabeledJack type="in" port="mstBg" moduleId={id} active={mstBgConn} signalRef={mstBgRef} label="bg" />
-          <Knob value={mstS1} onChange={setMstS1} label="s1" />
-          <Knob value={mstS2} onChange={setMstS2} label="s2" />
-          <div style={{ flex: 1, display: 'flex', alignItems: 'stretch', padding: '16px 0' }}>
-            <Fader value={masterLvl} onChange={setMasterLvl} direction="vertical" height="100%" />
-          </div>
-          <Toggle value={masterOn} onChange={setMasterOn} label="on" size="sm" />
-        </div>
-
-        {/* Canvas + controls */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flex: 1, minHeight: 0 }}>
-          <canvas
-            ref={canvasRef}
-            width={200}
-            height={120}
-            style={{ flex: 1, minHeight: 0, width: '100%', borderRadius: 2, border: '1px solid var(--kol-fg-08)' }}
-          />
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <LabeledJack type="in" port="bgCV" moduleId={id} active={bgConn} signalRef={bgInRef} label="cv" />
-            <Knob value={bg} onChange={setBg} label="bg" />
-            <Knob value={trails} onChange={setTrails} label="trails" />
-            <LabeledJack type="in" port="pen" moduleId={id} active={penConn} signalRef={penRef} label="pen" />
-            <LabeledJack type="out" port="out" moduleId={id} signalRef={masterOutRef} label="out" />
-          </div>
-        </div>
-      </div>
+      <Face type="console" hardware={ModuleConsole} jack={JackSocket} {...face} />
     </Module>
   )
 }
 
-export default function ConsoleModule({ id = 'console1', init, preview }) {
-  if (preview) {
-    const dummyChRefs = { current: { a: null, b: null, c: null, d: null } }
-    return <ConsolePanel canvasRef={{ current: null }} lvlA={100} lvlB={100} lvlC={100} lvlD={100} s1A={0} s1B={0} s1C={0} s1D={0} s2A={0} s2B={0} s2C={0} s2D={0} rtn1={80} rtn2={80} muteA={false} muteB={false} muteC={false} muteD={false} send1On={true} send2On={true} bg={0} trails={0} masterLvl={100} enabled={false} onToggle={() => {}} setLvlA={() => {}} setLvlB={() => {}} setLvlC={() => {}} setLvlD={() => {}} setS1A={() => {}} setS1B={() => {}} setS1C={() => {}} setS1D={() => {}} setS2A={() => {}} setS2B={() => {}} setS2C={() => {}} setS2D={() => {}} setRtn1={() => {}} setRtn2={() => {}} setMuteA={() => {}} setMuteB={() => {}} setMuteC={() => {}} setMuteD={() => {}} setSend1On={() => {}} setSend2On={() => {}} setBg={() => {}} setTrails={() => {}} setMasterLvl={() => {}}id={id} chConns={{ a: false, b: false, c: false, d: false }} chRefs={dummyChRefs} rtn1Conn={false} rtn1InRef={{ current: null }} rtn2Conn={false} rtn2InRef={{ current: null }} penConn={false} penRef={{ current: null }} bgConn={false} bgInRef={{ current: null }} send1Ref={{ current: null }} send2Ref={{ current: null }} masterOutRef={{ current: null }} />
-  }
+/* the preview and the live module are two components, so no hook follows a return */
+export default function ConsoleModule(props) {
+  return props.preview ? <ConsoleModulePreview {...props} /> : <ConsoleModuleLive {...props} />
+}
+
+function ConsoleModulePreview({ id = 'console1' }) {
+  const dummyChRefs = { current: { a: null, b: null, c: null, d: null } }
+  return <ConsolePanel canvasRef={{ current: null }} lvlA={100} lvlB={100} lvlC={100} lvlD={100} s1A={0} s1B={0} s1C={0} s1D={0} s2A={0} s2B={0} s2C={0} s2D={0} rtn1={80} rtn2={80} muteA={false} muteB={false} muteC={false} muteD={false} send1On={true} send2On={true} bg={0} trails={0} masterLvl={100} enabled={false} onToggle={() => {}} setLvlA={() => {}} setLvlB={() => {}} setLvlC={() => {}} setLvlD={() => {}} setS1A={() => {}} setS1B={() => {}} setS1C={() => {}} setS1D={() => {}} setS2A={() => {}} setS2B={() => {}} setS2C={() => {}} setS2D={() => {}} setRtn1={() => {}} setRtn2={() => {}} setMuteA={() => {}} setMuteB={() => {}} setMuteC={() => {}} setMuteD={() => {}} setSend1On={() => {}} setSend2On={() => {}} setBg={() => {}} setTrails={() => {}} setMasterLvl={() => {}}id={id} chConns={{ a: false, b: false, c: false, d: false }} chRefs={dummyChRefs} rtn1Conn={false} rtn1InRef={{ current: null }} rtn2Conn={false} rtn2InRef={{ current: null }} penConn={false} penRef={{ current: null }} bgConn={false} bgInRef={{ current: null }} send1Ref={{ current: null }} send2Ref={{ current: null }} masterOutRef={{ current: null }} />
+}
+
+function ConsoleModuleLive({ id = 'console1', init }) {
 
   const canvasRef = useRef(null)
 
@@ -216,14 +145,14 @@ export default function ConsoleModule({ id = 'console1', init, preview }) {
   const mstBgConn = cp.has('mstBg')
 
   const saveStateRef = useRef({})
-  saveStateRef.current = { muteA, muteB, muteC, muteD, masterOn, send1On, send2On, bg, trails, masterLvl, mstS1, mstS2 }
+  saveStateRef.current = { lvlA, lvlB, lvlC, lvlD, s1A, s1B, s1C, s1D, s2A, s2B, s2C, s2D, rtn1, rtn2, muteA, muteB, muteC, muteD, masterOn, send1On, send2On, bg, trails, masterLvl, mstS1, mstS2 }
 
   useModule({
     id,
     stateRef: saveStateRef,
     inputs: {
-      a: { type: 'any' }, b: { type: 'any' }, c: { type: 'any' }, d: { type: 'any' },
-      rtn1: { type: 'any' }, rtn2: { type: 'any' },
+      a: { type: 'any', raster: true }, b: { type: 'any', raster: true }, c: { type: 'any', raster: true }, d: { type: 'any', raster: true },
+      rtn1: { type: 'any', raster: true }, rtn2: { type: 'any', raster: true },
       pen: { type: 'pen' }, bgCV: { type: 'scalar', cv: 'offset' },
       mstBg: { type: 'scalar', cv: 'offset' },
     },

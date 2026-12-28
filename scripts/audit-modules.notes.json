@@ -1,0 +1,550 @@
+{
+ "clock": {
+  "script": {}
+ },
+ "clockDiv": {
+  "script": {
+   "in rot does nothing": "the same LFO feeds rot and rst, so every turn is put back to zero in the same frame (ClockDividerModule.jsx:87-95)"
+  }
+ },
+ "lfo": {
+  "script": {},
+  "fixed": "its text"
+ },
+ "envelope": {
+  "script": {
+   "in trig does nothing": "trig and gate get the same LFO and rise in the same frame, and gate wins; alone, trig starts one attack and release (kol-hardware signal/adsr.js:80-83)",
+   "control cycle does nothing": "the LFO on gate starts the envelope again before its release ends, so there is never a rest for cycle to fill; with no gate, cycle runs by itself (adsr.js:82)"
+  },
+  "fixed": "its text"
+ },
+ "sequencer": {
+  "script": {
+   "two runs differ": "a new Sequencer rolls random step values, which are then saved with the patch (SequencerModule.jsx:23 and 45); reading shows every input and control works, except that page only changes what the face shows, as it should"
+  },
+  "fixed": "Length above 32 or at 0 broke the steps"
+ },
+ "constant": {
+  "script": {}
+ },
+ "logic": {
+  "script": {},
+  "fixed": "its text"
+ },
+ "comparator": {
+  "script": {
+   "in in does nothing": "the same LFO feeds in and thrCV, so the threshold rises with the signal and is never passed (ComparatorModule.jsx:63-64)",
+   "control threshold does nothing": "same cause, the signal never passes a threshold that moves with it"
+  }
+ },
+ "sampleHold": {
+  "script": {},
+  "read": "Noise also has a sample and hold and a slew built in, but as part of a bigger module; no change needed.",
+  "fixed": "Slew at 100 froze the output"
+ },
+ "pen": {
+  "script": {},
+  "fixed": "lofi was a knob read as on or off, now a toggle"
+ },
+ "joystick": {
+  "script": {
+   "control snap does nothing": "snap only acts when the hand lets go of the pad or the slider, and the script never touches them (kol-hardware ModuleJoystick.jsx, onUp)"
+  }
+ },
+ "expression": {
+  "script": {
+   "out out1 empty": "a new module has no expression typed in (ExpressionModule.jsx:39), so there is nothing to put out",
+   "out out2 empty": "same, the second line is empty too (ExpressionModule.jsx:40)",
+   "in a does nothing": "no expression that uses a",
+   "in b does nothing": "no expression that uses b",
+   "in rst does nothing": "it sets time back to 0, and no expression reads time",
+   "in clk does nothing": "it sets the speed of time, and no expression reads time"
+  },
+  "fixed": "its text"
+ },
+ "mult": {
+  "script": {
+   "in in2 does nothing": "with no cable, in2 takes in1, and the script feeds both from the same LFO, so nothing changes (MultModule.jsx:69)"
+  },
+  "fixed": "its text; out of the module lists, still loads in a patch"
+ },
+ "attenuator": {
+  "script": {
+   "in a does nothing": "all four levels start at 0, so every output is 0 whatever comes in (AttenuatorModule.jsx:38 and 83-85)",
+   "in b does nothing": "all four levels start at 0, so every output is 0 whatever comes in (AttenuatorModule.jsx:38 and 83-85)",
+   "in c does nothing": "all four levels start at 0, so every output is 0 whatever comes in (AttenuatorModule.jsx:38 and 83-85)",
+   "in d does nothing": "all four levels start at 0, so every output is 0 whatever comes in (AttenuatorModule.jsx:38 and 83-85)"
+  },
+  "fixed": "its text"
+ },
+ "vca": {
+  "script": {},
+  "read": "Two channels of what QVCA does with four, but small and with no knobs; fine as the simple one."
+ },
+ "quadVca": {
+  "script": {
+   "out out1 empty": "every level and every CV amount starts at 0, so the channel is shut (QuadVCAModule.jsx:116-123 and 223)",
+   "out out2 empty": "every level and every CV amount starts at 0, so the channel is shut (QuadVCAModule.jsx:116-123 and 223)",
+   "out out3 empty": "every level and every CV amount starts at 0, so the channel is shut (QuadVCAModule.jsx:116-123 and 223)",
+   "out out4 empty": "every level and every CV amount starts at 0, so the channel is shut (QuadVCAModule.jsx:116-123 and 223)",
+   "in in1 does nothing": "the channel is shut at the starting level of 0",
+   "in cv1 does nothing": "the CV amount starts at 0, so the CV is multiplied by 0 (QuadVCAModule.jsx:222)",
+   "in in2 does nothing": "the channel is shut at the starting level of 0",
+   "in cv2 does nothing": "the CV amount starts at 0, so the CV is multiplied by 0 (QuadVCAModule.jsx:222)",
+   "in in3 does nothing": "the channel is shut at the starting level of 0",
+   "in cv3 does nothing": "the CV amount starts at 0, so the CV is multiplied by 0 (QuadVCAModule.jsx:222)",
+   "in in4 does nothing": "the channel is shut at the starting level of 0",
+   "in cv4 does nothing": "the CV amount starts at 0, so the CV is multiplied by 0 (QuadVCAModule.jsx:222)",
+   "control curve1 does nothing": "the curve bends a gain of 0, which stays 0 (QuadVCAModule.jsx:224)",
+   "control curve2 does nothing": "the curve bends a gain of 0, which stays 0 (QuadVCAModule.jsx:224)",
+   "control curve3 does nothing": "the curve bends a gain of 0, which stays 0 (QuadVCAModule.jsx:224)",
+   "control curve4 does nothing": "the curve bends a gain of 0, which stays 0 (QuadVCAModule.jsx:224)",
+   "control boost1 does nothing": "boost raises the ceiling from 1 to 2, and the gain is 0 (QuadVCAModule.jsx:225-226)",
+   "control boost2 does nothing": "boost raises the ceiling from 1 to 2, and the gain is 0 (QuadVCAModule.jsx:225-226)",
+   "control boost3 does nothing": "boost raises the ceiling from 1 to 2, and the gain is 0 (QuadVCAModule.jsx:225-226)",
+   "control boost4 does nothing": "boost raises the ceiling from 1 to 2, and the gain is 0 (QuadVCAModule.jsx:225-226)"
+  },
+  "fixed": "its text"
+ },
+ "switch": {
+  "script": {
+   "in cv1 does nothing": "a1 and b1 get the same line, so switching between them looks the same (SwitchModule.jsx:67)",
+   "in cv2 does nothing": "same, a2 and b2 get the same line (SwitchModule.jsx:68)"
+  }
+ },
+ "quantizer": {
+  "script": {},
+  "read": "Waveshaper has a step mode that is close, but this is the simple one."
+ },
+ "ruttEtra": {
+  "script": {},
+  "read": "The text does not list the amt input as a jack of its own, only beside the knob.",
+  "fixed": "a number on in did nothing"
+ },
+ "colorize": {
+  "script": {},
+  "read": "Close in name to Color, but that one works on a picture and this one turns a number into a color.",
+  "fixed": "an input of 100 gave the first colour"
+ },
+ "scaleOfs": {
+  "script": {
+   "control bypass does nothing": "at the starting values (scale 100, offset 0) the module already passes the signal unchanged, so bypass gives the same"
+  },
+  "read": "Overlaps Atten, but only this one has an offset and goes up to 200%."
+ },
+ "window": {
+  "script": {
+   "control hi does nothing": "with lo at -100 the output is already cut at 100 for any input above 0, so moving hi from 100 to 55 cannot show; hi works below 0 or with lo raised (WindowModule.jsx:73-74)"
+  },
+  "do": "start lo at 0"
+ },
+ "ringMod": {
+  "script": {},
+  "read": "At full Depth it is the same sum as one half of VCA (a times b over 100); the dry blend is the only thing it adds."
+ },
+ "waveshaper": {
+  "script": {
+   "in smCV does nothing": "the cable is scaled by the Smooth knob, which rests at 0, so there is nothing to scale; it works once Smooth is up (WaveshaperModule.jsx:122).",
+   "control smoothFold does nothing": "it picks how Smooth works and is skipped while Smooth is 0 (WaveshaperModule.jsx:128)."
+  }
+ },
+ "delay": {
+  "script": {
+   "in mCV does nothing": "The script fed a shape. Only the number path uses this as a blend; on a shape Mix only drops the live copy at exactly 100, and this cable never got there (DelayModule.jsx:151, 188).",
+   "in fCV does nothing": "The script fed a shape. Only the number path uses this (DelayModule.jsx:185).",
+   "control mix does nothing": "The script fed a shape. Only the number path uses this as a blend; on a shape it acts only at exactly 100, and the script went from 50 to 5 (DelayModule.jsx:151, 188).",
+   "control fb does nothing": "The script fed a shape. Only the number path uses this (DelayModule.jsx:185)."
+  },
+  "fixed": "copies on shapes never faded"
+ },
+ "reverb": {
+  "script": {},
+  "fixed": "Mix and Decay did nothing on shapes; was Ghost; its text"
+ },
+ "mixer": {
+  "script": {},
+  "read": "Its name is nearly the same as Mix on the raster side, which mixes pictures; this one mixes numbers. Not a duplicate."
+ },
+ "maths": {
+  "script": {
+   "in sig1 does nothing": "All inputs got the same LFO: trigger and cycle keep the channel running while it is high, and the rise and fall cables slow the fall almost to a stop while it is low, so the channel is never at rest, which is when this input is read (MathsModule.jsx:158, 187).",
+   "in sig2 does nothing": "All inputs got the same LFO: trigger and cycle keep the channel running while it is high, and the rise and fall cables slow the fall almost to a stop while it is low, so the channel is never at rest, which is when this input is read (MathsModule.jsx:158, 187).",
+   "in in2 does nothing": "Its knob rests at 0 and multiplies it to nothing (MathsModule.jsx:203).",
+   "in in3 does nothing": "Its knob rests at 0 and multiplies it to nothing (MathsModule.jsx:204).",
+   "control cycle1 does nothing": "The cycle input was fed as well and already restarts the channel, so the switch had nothing to add (MathsModule.jsx:151).",
+   "control cycle2 does nothing": "The cycle input was fed as well and already restarts the channel, so the switch had nothing to add (MathsModule.jsx:151)."
+  },
+  "fixed": "a signal below zero gave not a number; its text"
+ },
+ "filter": {
+  "script": {},
+  "read": "On shapes only the first 256 points are filtered; the rest pass untouched (FilterModule.jsx:151), and the description does not say so.",
+  "do": "keep, note the limit"
+ },
+ "transform": {
+  "script": {},
+  "fixed": "dropped the copies a shape carried; was Xform"
+ },
+ "magneto": {
+  "script": {
+   "in pause does nothing": "This jack turns a switch on the face, which React draws after the frame; the script steps every frame in one go, so it never sees the switch turn.",
+   "in inf does nothing": "This jack turns a switch on the face, which React draws after the frame; the script steps every frame in one go, so it never sees the switch turn.",
+   "in rev does nothing": "This jack turns a switch on the face, which React draws after the frame; the script steps every frame in one go, so it never sees the switch turn.",
+   "in tap does nothing": "This jack turns a switch on the face, which React draws after the frame; the script steps every frame in one go, so it never sees the switch turn.",
+   "in shift does nothing": "This jack turns a switch on the face, which React draws after the frame; the script steps every frame in one go, so it never sees the switch turn.",
+   "control pan does nothing": "Pan turns each head its own way, and only Crinkle turns the heads; Crinkle rests at 0 (MagnetoModule.jsx:648).",
+   "control transportMode does nothing": "It says what the four head buttons do when pressed, and draws nothing itself.",
+   "control tapMode does nothing": "It says what a tap does, and nobody taps here.",
+   "control tapEditMode does nothing": "It says what a tap does, and nobody taps here."
+  },
+  "read": "Tape on the raster side is the same idea for pictures; this one is for shapes, so it is not a duplicate.",
+  "fixed": "Restart could crash the rack, and wet was the same as out",
+  "unfed": [
+   "fwd",
+   "recGate"
+  ]
+ },
+ "kaleidoscope": {
+  "script": {
+   "in clr does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the colour (KaleidoscopeModule.jsx:252).",
+   "in clk does nothing": "It only acts with Ani on, and Ani is off by default (KaleidoscopeModule.jsx:182).",
+   "in segCV does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the list of copies (KaleidoscopeModule.jsx:239-247), which the drawing code uses (drawSignal.js:190-199).",
+   "in rotCV does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the list of copies (KaleidoscopeModule.jsx:239-247), which the drawing code uses (drawSignal.js:190-199).",
+   "control seg does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the list of copies (KaleidoscopeModule.jsx:239-247), which the drawing code uses (drawSignal.js:190-199).",
+   "control rot does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the list of copies (KaleidoscopeModule.jsx:239-247), which the drawing code uses (drawSignal.js:190-199).",
+   "control ofs does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the list of copies (KaleidoscopeModule.jsx:239-247), which the drawing code uses (drawSignal.js:190-199).",
+   "control spd does nothing": "It only acts with Ani on, and Ani is off by default (KaleidoscopeModule.jsx:182).",
+   "control opa does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the opacity (KaleidoscopeModule.jsx:214).",
+   "control mir does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the list of copies (KaleidoscopeModule.jsx:239-247), which the drawing code uses (drawSignal.js:190-199).",
+   "control ani does nothing": "the turning goes into the list of copies, which the script does not print (KaleidoscopeModule.jsx:193, 242).",
+   "control fil does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the fill flag (KaleidoscopeModule.jsx:210)."
+  },
+  "read": "Its copies survive into Transform and anything that draws; other shape modules drop them.",
+  "fixed": "the pen input did nothing"
+ },
+ "s2v": {
+  "script": {},
+  "fixed": "was S2V, now Shape from numbers"
+ },
+ "v2s": {
+  "script": {},
+  "fixed": "was V2S, now Numbers from shape"
+ },
+ "rgb": {
+  "script": {
+   "in clk does nothing": "The script also fed r, g and b, and a cable there replaces that channel's knob and oscillator (RGBOscillatorModule.jsx:124).",
+   "control rRate does nothing": "The script also fed r, g and b, and a cable there replaces that channel's knob and oscillator (RGBOscillatorModule.jsx:124).",
+   "control gRate does nothing": "The script also fed r, g and b, and a cable there replaces that channel's knob and oscillator (RGBOscillatorModule.jsx:124).",
+   "control bRate does nothing": "The script also fed r, g and b, and a cable there replaces that channel's knob and oscillator (RGBOscillatorModule.jsx:124).",
+   "control rOsc does nothing": "The script also fed r, g and b, and a cable there replaces that channel's knob and oscillator (RGBOscillatorModule.jsx:124).",
+   "control gOsc does nothing": "The script also fed r, g and b, and a cable there replaces that channel's knob and oscillator (RGBOscillatorModule.jsx:124).",
+   "control bOsc does nothing": "The script also fed r, g and b, and a cable there replaces that channel's knob and oscillator (RGBOscillatorModule.jsx:124)."
+  },
+  "fixed": "its text"
+ },
+ "waveform": {
+  "script": {}
+ },
+ "wireframe": {
+  "script": {
+   "in spd does nothing": "It only acts with Animate on, and that is off by default (WireframeModule.jsx:270).",
+   "in res does nothing": "the default shape is a cube, which has a fixed number of corners; it works on sphere, torus and cylinder (WireframeModule.jsx:19, 48).",
+   "in clr does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the colour (WireframeModule.jsx:310).",
+   "in rst does nothing": "it clears the turning built up by Animate, and Animate is off by default (WireframeModule.jsx:260).",
+   "in clk does nothing": "It only acts with Animate on, and that is off by default (WireframeModule.jsx:270).",
+   "control speed does nothing": "It only acts with Animate on, and that is off by default (WireframeModule.jsx:270).",
+   "control resolution does nothing": "the default cube has a fixed number of corners (WireframeModule.jsx:19).",
+   "control grid does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the axis lines (WireframeModule.jsx:305), which are drawn (drawSignal.js:303)."
+  }
+ },
+ "noise": {
+  "script": {
+   "two runs differ": "it makes random numbers, so two runs can never match (NoiseModule.jsx:157). By reading, every input and control is used."
+  },
+  "read": "Its sample and hold, with the slew after it, does the same job as the S&H module; the noise and the pulse are its own.",
+  "fixed": "its two lights drew the whole face 20 times a second, now 8 at most"
+ },
+ "ramp": {
+  "script": {},
+  "read": "Overlaps the LFO (saw and triangle); what it adds is a falling ramp, a 0 to 100 range, a rate input and a real reset."
+ },
+ "smx3": {
+  "script": {
+   "in a does nothing": "All nine knobs rest at 50, which is zero, so nothing passes until one is turned (SMX3Module.jsx).",
+   "in b does nothing": "All nine knobs rest at 50, which is zero, so nothing passes until one is turned (SMX3Module.jsx).",
+   "in c does nothing": "All nine knobs rest at 50, which is zero, so nothing passes until one is turned (SMX3Module.jsx)."
+  },
+  "fixed": "was SMX3 under Generators, now Matrix under Math"
+ },
+ "lineGen": {
+  "script": {},
+  "fixed": "a new Speed made the pattern jump"
+ },
+ "radialGen": {
+  "script": {
+   "in lfoAmt does nothing": "the cable is scaled by the Amount knob, which rests at 0 (RadialGenModule.jsx:303).",
+   "in lfoFrq does nothing": "LFO Amount rests at 0, so there is no wave for it to act on (RadialGenModule.jsx:62).",
+   "in str does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the line width (RadialGenModule.jsx:356).",
+   "control shape does nothing": "the saved name only lights the button; the shape itself is saved in the six knobs, which the button sets when pressed (RadialGenModule.jsx:252-262).",
+   "control lfoFrequency does nothing": "LFO Amount rests at 0, so there is no wave for it to act on (RadialGenModule.jsx:62).",
+   "control lfoSync does nothing": "LFO Amount rests at 0, so there is no wave for it to act on (RadialGenModule.jsx:62).",
+   "control strokeWidth does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the line width (RadialGenModule.jsx:356).",
+   "control fill does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the fill flag (RadialGenModule.jsx:357).",
+   "control grid does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the grid flag (RadialGenModule.jsx:358).",
+   "control aspectLock does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the square flag (RadialGenModule.jsx:359)."
+  },
+  "fixed": "the shape buttons gave the wrong shapes; its text"
+ },
+ "modGen": {
+  "script": {
+   "in str does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the line width (ModulatorGenModule.jsx:270)."
+  },
+  "fixed": "was Modulator, now Rings"
+ },
+ "generator": {
+  "script": {
+   "in p4 does nothing": "only the square wave uses it, and the default is sine (GenLofiModule.jsx:104).",
+   "in hue does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the colour (GenLofiModule.jsx:285).",
+   "control tab does nothing": "it only picks which page of knobs the face shows; all three outputs always run.",
+   "control p4 does nothing": "only the square wave uses it (GenLofiModule.jsx:104).",
+   "control hue does nothing": "The script only prints the points themselves, not the extra fields that travel with them, and this one goes out as the colour (GenLofiModule.jsx:285)."
+  },
+  "read": "Same three jobs as Gen Hifi, drawn as a coarse 16 by 16 grid; it differs in giving all three at once on their own outputs.",
+  "fixed": "the linear gradient filled up solid"
+ },
+ "generator2": {
+  "script": {
+   "in p4 does nothing": "the knob is the pulse width of the square wave; the script stayed on the pattern mode",
+   "in spd does nothing": "it sets the speed of Animate or of the LFO, and the script left both off",
+   "in clk does nothing": "they drive the built in LFO (oscillate also Animate in gradient), and the script left both off",
+   "in amp does nothing": "they shape the wave mode only, and the script stayed on pattern",
+   "in dty does nothing": "they shape the wave mode only, and the script stayed on pattern",
+   "in ofs does nothing": "they shape the wave mode only, and the script stayed on pattern",
+   "control p4 does nothing": "the knob is the pulse width of the square wave; the script stayed on the pattern mode",
+   "control speed does nothing": "it sets the speed of Animate or of the LFO, and the script left both off",
+   "control amp does nothing": "they shape the wave mode only, and the script stayed on pattern",
+   "control duty does nothing": "they shape the wave mode only, and the script stayed on pattern",
+   "control offset does nothing": "they shape the wave mode only, and the script stayed on pattern",
+   "control lfoFreq does nothing": "they drive the built in LFO (oscillate also Animate in gradient), and the script left both off",
+   "control oscillate does nothing": "they drive the built in LFO (oscillate also Animate in gradient), and the script left both off"
+  },
+  "fixed": "val was always 50, now the first knob; the clk text"
+ },
+ "dither": {
+  "script": {
+   "in rst does nothing": "they move the animation, and the script left Animate off",
+   "in clk does nothing": "they move the animation, and the script left Animate off",
+   "in spd does nothing": "they move the animation, and the script left Animate off",
+   "in int does nothing": "it works in the flow, CRT, glitch and melt filters; the script stayed on the grid layout",
+   "in blur does nothing": "they work on a drawing on `in` in filter mode; the script fed a number and stayed on the grid layout",
+   "control intensity does nothing": "it works in the flow, CRT, glitch and melt filters; the script stayed on the grid layout",
+   "control fill does nothing": "it marks the drawing as filled, which the displays read; the script only counts the points",
+   "control speed does nothing": "they move the animation, and the script left Animate off",
+   "control ray does nothing": "they work on a drawing on `in` in filter mode; the script fed a number and stayed on the grid layout",
+   "control blur does nothing": "they work on a drawing on `in` in filter mode; the script fed a number and stayed on the grid layout"
+  }
+ },
+ "svg": {
+  "script": {
+   "out out empty": "a new module has no SVG picked; the script picked none",
+   "in clr does nothing": "it colours the drawing, but there was no drawing",
+   "in scl does nothing": "it sizes the drawing, but there was no drawing",
+   "control scale does nothing": "it sizes the drawing, but there was no drawing",
+   "in pen does nothing": "No file is loaded, so there is no shape for the pen to draw."
+  },
+  "fixed": "the pen input did nothing, and the scl light never came on"
+ },
+ "life": {
+  "script": {
+   "two runs differ": "the cells are seeded with dice, as meant"
+  },
+  "fixed": "its text"
+ },
+ "scope": {
+  "script": {
+   "control bipolar does nothing": "it moves the zero line of a number trace; the script fed drawings"
+  },
+  "fixed": "its switch's two words were the wrong way round",
+  "read": "Does the same job as Monitor in a smaller size."
+ },
+ "oscilloscope": {
+  "script": {
+   "in a does nothing": "they are names to use in the expression, and the default `wave(t)` uses neither",
+   "in b does nothing": "they are names to use in the expression, and the default `wave(t)` uses neither"
+  },
+  "fixed": "was Scope+, now Expr Scope; the rst and Min/Max texts"
+ },
+ "monitor": {
+  "script": {},
+  "read": "Does the same job as Scope with a bigger screen.",
+  "do": "keep both"
+ },
+ "slitEcho": {
+  "script": {
+   "in pen does nothing": "the pen styles a drawing on `in`; the script fed a picture",
+   "control trail does nothing": "the trail keeps the brighter of old and new, and the script fed a full bright picture that always covers it"
+  },
+  "fixed": "its text"
+ },
+ "output": {
+  "script": {
+   "in a does nothing": "the same drawing was on all four, so taking one away left the same picture",
+   "in b does nothing": "the same drawing was on all four, so taking one away left the same picture",
+   "in c does nothing": "the same drawing was on all four, so taking one away left the same picture",
+   "in d does nothing": "the same drawing was on all four, so taking one away left the same picture",
+   "control bg does nothing": "a cable was on the bg input, and it takes over from the knob"
+  },
+  "read": "No output, which is right for a display."
+ },
+ "console": {
+  "script": {
+   "out snd1 empty": "a send carries something only when a channel send knob is up, and they start at 0",
+   "out snd2 empty": "a send carries something only when a channel send knob is up, and they start at 0",
+   "in a does nothing": "the same drawing was on all four, so taking or muting one left the same picture",
+   "in b does nothing": "the same drawing was on all four, so taking or muting one left the same picture",
+   "in c does nothing": "the same drawing was on all four, so taking or muting one left the same picture",
+   "in d does nothing": "the same drawing was on all four, so taking or muting one left the same picture",
+   "in rtn1 does nothing": "a return shows only with a send up, and the script fed the drawing already on the channels, so it covered itself",
+   "in rtn2 does nothing": "a return shows only with a send up, and the script fed the drawing already on the channels, so it covered itself",
+   "in bgCV does nothing": "both take the same LFO and either stands in for the other, so taking one away changed nothing",
+   "in mstBg does nothing": "both take the same LFO and either stands in for the other, so taking one away changed nothing",
+   "control muteA does nothing": "the same drawing was on all four, so taking or muting one left the same picture",
+   "control muteB does nothing": "the same drawing was on all four, so taking or muting one left the same picture",
+   "control muteC does nothing": "the same drawing was on all four, so taking or muting one left the same picture",
+   "control muteD does nothing": "the same drawing was on all four, so taking or muting one left the same picture",
+   "control send1On does nothing": "a send carries something only when a channel send knob is up, and they start at 0",
+   "control send2On does nothing": "a send carries something only when a channel send knob is up, and they start at 0",
+   "control mstS1 does nothing": "a return shows only with a send up, and the script fed the drawing already on the channels, so it covered itself",
+   "control mstS2 does nothing": "a return shows only with a send up, and the script fed the drawing already on the channels, so it covered itself",
+   "control lvlA does nothing": "the same drawing was on all four, so taking or muting one left the same picture",
+   "control lvlB does nothing": "the same drawing was on all four, so taking or muting one left the same picture",
+   "control lvlC does nothing": "the same drawing was on all four, so taking or muting one left the same picture",
+   "control lvlD does nothing": "the same drawing was on all four, so taking or muting one left the same picture",
+   "control rtn1 does nothing": "a return shows only with a send up, and the script fed the drawing already on the channels, so it covered itself",
+   "control rtn2 does nothing": "a return shows only with a send up, and the script fed the drawing already on the channels, so it covered itself"
+  },
+  "fixed": "fourteen levels were lost on save; its text"
+ },
+ "recorder": {
+  "script": {
+   "in a does nothing": "the same drawing was on all four, so taking one away left the same picture",
+   "in b does nothing": "the same drawing was on all four, so taking one away left the same picture",
+   "in c does nothing": "the same drawing was on all four, so taking one away left the same picture",
+   "in d does nothing": "the same drawing was on all four, so taking one away left the same picture",
+   "control resolution does nothing": "they set the file it records, and the script never records",
+   "control fps does nothing": "they set the file it records, and the script never records",
+   "control duration does nothing": "they set the file it records, and the script never records"
+  },
+  "read": "No output, which is right: it writes a file."
+ },
+ "rasterize": {
+  "script": {
+   "in in does nothing": "the script fed it a picture, which this input refuses; it takes drawings, numbers and colours",
+   "in pen does nothing": "the script fed it a picture, which this input refuses; it takes drawings, numbers and colours"
+  }
+ },
+ "fx": {
+  "script": {
+   "in m1 does nothing": "an m input needs a knob to point at, and none was set",
+   "in m2 does nothing": "an m input needs a knob to point at, and none was set",
+   "in m3 does nothing": "an m input needs a knob to point at, and none was set",
+   "in m4 does nothing": "an m input needs a knob to point at, and none was set",
+   "control arm does nothing": "it arms the Store button for the next press, and puts nothing out by itself",
+   "control m1d does nothing": "an m input needs a knob to point at, and none was set",
+   "control m2d does nothing": "an m input needs a knob to point at, and none was set",
+   "control m3d does nothing": "an m input needs a knob to point at, and none was set",
+   "control m4d does nothing": "an m input needs a knob to point at, and none was set"
+  },
+  "fixed": "its text"
+ },
+ "mix": {
+  "script": {
+   "control bb does nothing": "the same picture was on every layer, and the blend tried (lum) of a picture with itself is the same picture",
+   "control bc does nothing": "the same picture was on every layer, and the blend tried (lum) of a picture with itself is the same picture",
+   "control bd does nothing": "the same picture was on every layer, and the blend tried (lum) of a picture with itself is the same picture",
+   "control ba does nothing": "hidden from the face: the bottom layer has nothing under it to blend with. It stays in the saved patch so old ones load."
+  },
+  "fixed": "channel a had a blend mode that did nothing, now hidden"
+ },
+ "tape": {
+  "script": {
+   "out h1 empty": "a head is drawn on its own output only while a cable is on it",
+   "out h2 empty": "a head is drawn on its own output only while a cable is on it",
+   "out h3 empty": "a head is drawn on its own output only while a cable is on it",
+   "out h4 empty": "a head is drawn on its own output only while a cable is on it",
+   "in m1 does nothing": "an m input needs a knob to point at, and none was set",
+   "in m2 does nothing": "an m input needs a knob to point at, and none was set",
+   "in m3 does nothing": "an m input needs a knob to point at, and none was set",
+   "in m4 does nothing": "an m input needs a knob to point at, and none was set",
+   "control hm1 does nothing": "the script set the choice to 45, which is not one of the choices",
+   "control hm2 does nothing": "the script set the choice to 45, which is not one of the choices",
+   "control hm3 does nothing": "the script set the choice to 45, which is not one of the choices",
+   "control hm4 does nothing": "the script set the choice to 45, which is not one of the choices",
+   "control palette does nothing": "the script set the choice to 45, which is not one of the choices",
+   "control m1d does nothing": "an m input needs a knob to point at, and none was set",
+   "control m2d does nothing": "an m input needs a knob to point at, and none was set",
+   "control m3d does nothing": "an m input needs a knob to point at, and none was set",
+   "control m4d does nothing": "an m input needs a knob to point at, and none was set"
+  }
+ },
+ "feedback": {
+  "script": {},
+  "fixed": "its text"
+ },
+ "color": {
+  "script": {
+   "control sat does nothing": "the script fed a grey picture, which has no colour to turn up or down"
+  }
+ },
+ "rastergen": {
+  "script": {
+   "out o2 empty": "slots 2 to 4 start with no engine in them",
+   "out o3 empty": "slots 2 to 4 start with no engine in them",
+   "out o4 empty": "slots 2 to 4 start with no engine in them",
+   "in m1 does nothing": "an m input needs a knob to point at, and none was set",
+   "in m2 does nothing": "an m input needs a knob to point at, and none was set",
+   "in m3 does nothing": "an m input needs a knob to point at, and none was set",
+   "in m4 does nothing": "an m input needs a knob to point at, and none was set",
+   "control hu0 does nothing": "the hue shows once the slot saturation is up, and it starts at 0",
+   "control lv1 does nothing": "slots 2 to 4 start with no engine in them",
+   "control hu1 does nothing": "slots 2 to 4 start with no engine in them",
+   "control sa1 does nothing": "slots 2 to 4 start with no engine in them",
+   "control lv2 does nothing": "slots 2 to 4 start with no engine in them",
+   "control hu2 does nothing": "slots 2 to 4 start with no engine in them",
+   "control sa2 does nothing": "slots 2 to 4 start with no engine in them",
+   "control lv3 does nothing": "slots 2 to 4 start with no engine in them",
+   "control hu3 does nothing": "slots 2 to 4 start with no engine in them",
+   "control sa3 does nothing": "slots 2 to 4 start with no engine in them",
+   "control m1d does nothing": "an m input needs a knob to point at, and none was set",
+   "control m2d does nothing": "an m input needs a knob to point at, and none was set",
+   "control m3d does nothing": "an m input needs a knob to point at, and none was set",
+   "control m4d does nothing": "an m input needs a knob to point at, and none was set"
+  },
+  "fixed": "was Generator, now Gen Picture"
+ },
+ "input": {
+  "script": {
+   "out out empty": "it needs a file or a camera, and the script gave neither",
+   "control kind does nothing": "they choose the camera, and the script has none",
+   "control cam does nothing": "they choose the camera, and the script has none"
+  }
+ },
+ "patch": {
+  "script": {
+   "does not load": "it loads; it has no jacks and never joins the loop the script looks in"
+  },
+  "fixed": "its text"
+ },
+ "power": {
+  "script": {
+   "does not load": "it loads; it has no jacks and never joins the loop the script looks in"
+  },
+  "read": "No jacks, which is right for a tool."
+ },
+ "perf": {
+  "script": {
+   "does not load": "it loads; it has no jacks and never joins the loop the script looks in"
+  },
+  "read": "No jacks, which is right for a tool."
+ }
+}

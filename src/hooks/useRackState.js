@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useMemo, useRef, useLayoutEffect } from 'react'
 import { MODULE_DEFS } from '../modules/registry'
+import { patchSide } from '../modules/sides.js'
 import { TOTAL_HP } from '../modules/utility/eurorack'
 import { patches } from '../data/patches'
 
@@ -23,7 +24,7 @@ function packModules(modules) {
   })
 }
 
-const DEFAULT_ROWS = [
+export const DEFAULT_ROWS = [
   {
     id: 'row1', height: '1u', modules: packModules([
       { type: 'power', id: 'power1', hp: 4 },
@@ -116,6 +117,10 @@ export function findFreeOffset(modules, hp, capacity = TOTAL_HP) {
 export function useRackState(initialRows = DEFAULT_ROWS) {
   const [rows, setRows] = useState(initialRows)
   const [workbench, setWorkbench] = useState([])
+  /* MATH OR RASTER (plan 28, 6.2): the side the rack was started with or its patch was saved with; `side` reads it
+     against what is on the rack, so one that holds both kinds is `mixed` */
+  const [picked, setPicked] = useState(null)
+  const side = useMemo(() => patchSide({ side: picked, rows }), [picked, rows])
   const [editMode, setEditMode] = useState(false)
   /* THE CASE WIDTH (plan 14 3.1, user 2026-10-17: "104 is default case, rows fill the case — and modules
      shouldnt overflow the rows … can be changed"). One width for the whole case; every fit reads it. The ref
@@ -191,13 +196,10 @@ export function useRackState(initialRows = DEFAULT_ROWS) {
   }, [])
 
   const removeRow = useCallback((rowId) => {
-    setRows(prev => {
-      const row = prev.find(r => r.id === rowId)
-      if (row && row.modules.length > 0) {
-        setWorkbench(p => [...p, ...row.modules])
-      }
-      return prev.filter(r => r.id !== rowId)
-    })
+    /* read from the current rows, as `sendToWorkbench` does: a `setWorkbench` inside the updater parked them twice */
+    const mods = rowsRef.current.find(r => r.id === rowId)?.modules ?? []
+    if (mods.length > 0) setWorkbench(p => [...p, ...mods.filter(m => !p.some(x => x.id === m.id))])
+    setRows(prev => prev.filter(r => r.id !== rowId))
   }, [])
 
   const setRowHeight = useCallback((rowId, height) => {
@@ -270,15 +272,17 @@ export function useRackState(initialRows = DEFAULT_ROWS) {
   }, [])
 
   // Load a preset: builds rows from preset definition. If saved entries carry
-  // explicit `offset`, honour them (preserves gaps). Otherwise pack left-to-right.
+  // explicit `offset`, honour them (preserves gaps), but never over the module before. Otherwise pack left-to-right.
   const loadPreset = useCallback((preset) => {
     if (!preset || !preset.rows) return
     const newRows = preset.rows.map((r, i) => {
       let nextOffset = 0
-      const modules = r.modules.map(m => {
+      const placed = r.modules.every(m => typeof m.offset === 'number')
+      const list = placed ? [...r.modules].sort((a, b) => a.offset - b.offset) : r.modules
+      const modules = list.map(m => {
         const def = MODULE_DEFS[m.type]
         const hp = def?.hp || 4
-        const offset = typeof m.offset === 'number' ? m.offset : nextOffset
+        const offset = typeof m.offset === 'number' ? Math.max(m.offset, nextOffset) : nextOffset
         nextOffset = offset + hp
         /* the patch's `on` list powers its modules — what Save records, what presets declare */
         const state = preset.on ? { ...m.state, enabled: preset.on.includes(m.id) } : m.state
@@ -287,6 +291,7 @@ export function useRackState(initialRows = DEFAULT_ROWS) {
       return { id: `row-${i}`, height: r.height, modules }
     })
     setRows(newRows)
+    setPicked(patchSide(preset))
     setWorkbench([])
     /* a patch carries its case width; older patches are the 104 default. Never narrower than its rows. */
     const used = Math.max(0, ...newRows.flatMap(r => r.modules.map(m => m.offset + m.hp)))
@@ -295,7 +300,8 @@ export function useRackState(initialRows = DEFAULT_ROWS) {
     setCaseHpState(v)
   }, [])
 
-  const resetRack = useCallback(() => {
+  const resetRack = useCallback((side = 'math') => {
+    setPicked(side)
     setRows([
       { id: `row${rowCounter++}`, height: '1u', modules: [] },
       { id: `row${rowCounter++}`, height: '3u', modules: [] },
@@ -305,6 +311,7 @@ export function useRackState(initialRows = DEFAULT_ROWS) {
 
   return useMemo(() => ({
     rows,
+    side,
     caseHp,
     setCaseHp,
     workbench,
@@ -322,5 +329,5 @@ export function useRackState(initialRows = DEFAULT_ROWS) {
     addRow,
     removeRow,
     setRowHeight,
-  }), [rows, caseHp, setCaseHp, workbench, editMode, setEditMode, loadPreset, resetRack, addModule, moveModule, swapInRow, moveToRow, sendToWorkbench, returnFromWorkbench, deleteModule, addRow, removeRow, setRowHeight])
+  }), [rows, side, caseHp, setCaseHp, workbench, editMode, setEditMode, loadPreset, resetRack, addModule, moveModule, swapInRow, moveToRow, sendToWorkbench, returnFromWorkbench, deleteModule, addRow, removeRow, setRowHeight])
 }

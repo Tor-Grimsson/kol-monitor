@@ -7,12 +7,6 @@
  */
 
 :root {
-  /* Accent — monitor binds the brand-neutral DS accent (defaults to surface
-   * ink) to its teal. */
-  --kol-accent-primary: var(--kol-palette-teal);
-  --kol-accent-on-primary: #1E1E21;
-  --kol-accent-primary-strong: var(--kol-palette-orange);
-
   /* Media focus — where a card's image is pinned for its fit AND where the
    * hover zoom grows from (one transform-origin, shared). Monitor's previews
    * read their modules at the top-left (ContentMediaFocusBinding, kol-component
@@ -48,4 +42,28 @@
  * `transform`, so the hover zoom still composes on top. */
 .kol-card img.object-cover {
   scale: 1.02;
+}
+
+
+
+/* Control text inside a module panel is 10px under the Classic style (user, 2026-12-26: "make the button text
+ * smaller"): Classic's small control text is 12px mono, which reads too big on a panel. Kolbox, the default since
+ * plan 22, is 11px Inter and needs nothing. */
+[data-theme-variant="classic"] .kol-hw-panel {
+  --kol-ctl-text-xs: 10px;
+  --kol-ctl-text-sm: 10px;
+}
+
+/* THE OPEN FIELD'S ONE STYLE (plan 21 W2: "only this one stile outline and the leds"; local again 2026-12-27). The
+ * hardware parts read their colours from these tokens, so the outline look is the tokens alone: no cap, no well, no
+ * shadow, an edge line in the surface ink. The LED colours are not touched. */
+[data-field] {
+  --kol-ctl-hw-cap: transparent;
+  --kol-ctl-hw-well: transparent;
+  --kol-ctl-hw-shade: transparent;
+  --kol-ctl-hw-cap-edge: var(--kol-fg-48);
+  --kol-ctl-hw-on-cap: var(--kol-fg-88);
+  --kol-hw-shadow-well: none;
+  --kol-hw-shadow-thumb: none;
+  --kol-hw-shadow-rocker-well: none;
 }

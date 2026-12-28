@@ -7,32 +7,31 @@ import { useModuleBypass } from '../../hooks/useModuleBypass.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import { scalar, readScalar } from '../../hooks/signals'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import Knob from '../parametric/Knob'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
+import { ModuleQuantizer } from '@kolkrabbi/kol-hardware'
+import { KIT } from './kit'
 
-function ScaleOffsetPanel({ scale, offset, enabled, onToggle, bypass, onBypass, onScaleChange, onOffsetChange, id, inConnected, inRef, outputRef }) {
+function ScaleOffsetPanel({ enabled, onToggle, bypass, onBypass, scale, onScaleChange, offset, onOffsetChange, ...face }) {
   return (
     <Module label="S+O" enabled={enabled} onToggle={onToggle} u={1} bypass={bypass} onBypass={onBypass}>
-      <div style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'center',
-        justifyContent: 'space-between', height: '100%', padding: '4px 0',
-      }}>
-
-        <Knob value={scale} onChange={onScaleChange} min={0} max={200} label="scl" variant="row-right" />
-        <Knob value={offset} onChange={onOffsetChange} label="ofs" variant="row-right" bipolar />
-
-        <div style={{ display: 'flex', gap: 8 }}>
-          <LabeledJack type="in" port="in" moduleId={id} active={inConnected} signalRef={inRef} label="in" />
-          <LabeledJack type="out" port="out" moduleId={id} signalRef={outputRef} label="out" />
-        </div>
-      </div>
+      <ModuleQuantizer {...face} {...KIT} knobs={[
+        { value: scale, onChange: onScaleChange, min: 0, max: 200, label: 'scl', variant: 'row-right' },
+        { value: offset, onChange: onOffsetChange, label: 'ofs', variant: 'row-right', bipolar: true },
+      ]} />
     </Module>
   )
 }
 
-export default function ScaleOffsetModule({ id = 'sco1', init, preview }) {
-  if (preview) return <ScaleOffsetPanel scale={100} offset={0} enabled={false} onToggle={() => {}} onScaleChange={() => {}} onOffsetChange={() => {}} id={id} inConnected={false} inRef={{ current: null }} outputRef={{ current: null }} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function ScaleOffsetModule(props) {
+  return props.preview ? <ScaleOffsetModulePreview {...props} /> : <ScaleOffsetModuleLive {...props} />
+}
+
+function ScaleOffsetModulePreview({ id = 'sco1' }) {
+  return <ScaleOffsetPanel scale={100} offset={0} enabled={false} onToggle={() => {}} onScaleChange={() => {}} onOffsetChange={() => {}} id={id} inConnected={false} inRef={{ current: null }} outputRef={{ current: null }} />
+}
+
+function ScaleOffsetModuleLive({ id = 'sco1', init }) {
 
   const [scale, setScale] = useState(init?.scale ?? 100)
   const [offset, setOffset] = useState(init?.offset ?? 0)

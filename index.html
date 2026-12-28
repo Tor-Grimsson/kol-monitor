@@ -1,12 +1,14 @@
 <!doctype html>
-<!-- DARK BY DEFAULT (user 2026-10-24, fxr's way): the boot script re-stamps a saved light/dark over it -->
-<html lang="en" data-theme="dark">
+<!-- DARK BY DEFAULT (user 2026-10-24, fxr's way): the boot script re-stamps a saved light/dark over it.
+     KOLBOX TYPE AND SHAPES, CLASSIC COLOURS (his word 2026-12-27; plan 26, 1.2): the app's own defaults, as `AppFrame` sets them;
+     the boot script stamps a saved style and colours over them before the first paint. -->
+<html lang="en" data-theme="dark" data-theme-variant="kolbox" data-theme-colors="classic">
   <head>
     <meta charset="UTF-8" />
     <!-- kol-theme-boot: THEME_BOOT_SCRIPT from kol-framework, injected by vite.config.js -->
     <link rel="icon" type="image/svg+xml" href="/svg/favicon.svg" />
     <!-- ADD TO HOME SCREEN (fxr's and mirror's shape, 2026-10-17): the icon is the favicon's mark on #121215 — dark,
-         because iOS's dark home-screen appearance greys a light web clip. `pnpm icons` regenerates the PNGs. -->
+         because iOS's dark home-screen appearance greys a light web clip. `pnpm icons` copies them from kol-icons. -->
     <link rel="apple-touch-icon" href="/touch-icons/apple-touch-icon-dark.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="mobile-web-app-capable" content="yes" />

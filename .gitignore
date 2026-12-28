@@ -24,7 +24,7 @@ dist-ssr
 a_torg
 .claude
 src/components-mirrors
-docs
+docs/.obsidian/
 .kol
 _tmp/
 LLM_RULES.md
@@ -41,3 +41,4 @@ public/videos
 api/.dev.vars
 .wrangler/
 .playwright-mcp/
+_local/

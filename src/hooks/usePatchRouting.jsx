@@ -2,6 +2,7 @@
 // Adapted from arc-case/case-03, port-based instead of busKey/configKey
 
 import { createContext, useContext, useState, useRef, useCallback, useEffect, useMemo } from 'react'
+import { useModuleRegistry } from './useModuleRegistry.jsx'
 import { createContext as createSelectorContext, useContextSelector } from 'use-context-selector'
 
 // Split contexts: callbacks/refs are stable across the app's lifetime;
@@ -24,7 +25,19 @@ function setsEqual(a, b) {
   return true
 }
 
+// Would this cable carry anything? The render loop's own rule (plan 23, 1.4): a picture reaches only an input that takes
+// one, and a picture input takes nothing else. An `any` out may be a picture when its module takes pictures (Switch,
+// Monitor), so it fits either. A module or port the registry does not know is not refused.
+function cableFits(modules, from, toModuleId, toPort) {
+  const source = modules.get(from.moduleId), out = source?.outputs?.[from.port], into = modules.get(toModuleId)?.inputs?.[toPort]
+  if (!out || !into) return true
+  if (out.type === 'raster') return into.type === 'raster' || !!into.raster
+  if (into.type !== 'raster') return true
+  return out.type === 'any' && Object.values(source.inputs).some((i) => i.type === 'raster' || i.raster)
+}
+
 export function PatchRoutingProvider({ initialConnections, children }) {
+  const { modulesRef } = useModuleRegistry()
   const [pendingOutput, setPendingOutput] = useState(null)
   const [connections, setConnections] = useState(initialConnections || [])
   const connectionsRef = useRef([])
@@ -48,6 +61,16 @@ export function PatchRoutingProvider({ initialConnections, children }) {
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
+  }, [])
+
+  // Can the cable in the air land on this input? (the jacks light by it, a drop is refused by it)
+  const fits = useCallback((from, toModuleId, toPort) => cableFits(modulesRef.current, from, toModuleId, toPort), [modulesRef])
+
+  // A refused drop: a cable taken off an input goes back on it; a new one is just let go
+  const grabbedInputRef = useRef(null)
+  const snapBack = useCallback(() => {
+    const grabbed = grabbedInputRef.current, pending = pendingRef.current
+    if (grabbed && pending) setConnections(conns => [...conns, { fromModuleId: pending.moduleId, fromPort: pending.port, ...grabbed }])
   }, [])
 
   // Global pointerup — find nearest input jack, create connection
@@ -81,7 +104,8 @@ export function PatchRoutingProvider({ initialConnections, children }) {
           // Release on the same input we grabbed from = disconnect (no reconnect).
           const grabbed = grabbedInputRef.current
           const sameAsGrabbed = grabbed && grabbed.toModuleId === toModuleId && grabbed.toPort === toPort
-          if (!sameAsGrabbed) {
+          if (!fits(pending, toModuleId, toPort) && !sameAsGrabbed) snapBack()
+          else if (!sameAsGrabbed) {
             setConnections(conns => {
               // Toggle: if already connected to this input, disconnect
               const existing = conns.findIndex(
@@ -105,7 +129,7 @@ export function PatchRoutingProvider({ initialConnections, children }) {
     }
     window.addEventListener('pointerup', handleUp)
     return () => window.removeEventListener('pointerup', handleUp)
-  }, [])
+  }, [fits, snapBack])
 
   const registerJack = useCallback((id, element) => {
     if (element) {
@@ -126,7 +150,6 @@ export function PatchRoutingProvider({ initialConnections, children }) {
   // pending drag from the original source output — cable follows mouse so user
   // can drop on a new input (re-route) or release in empty space (disconnect).
   // Tracks the origin input so a release on the same jack counts as disconnect.
-  const grabbedInputRef = useRef(null)
   const grabInput = useCallback((toModuleId, toPort, sticky = false) => {
     setConnections(conns => {
       const idx = conns.findIndex(c => c.toModuleId === toModuleId && c.toPort === toPort)
@@ -154,12 +177,13 @@ export function PatchRoutingProvider({ initialConnections, children }) {
   const completeInput = useCallback((toModuleId, toPort) => {
     const pending = pendingRef.current
     if (!pending) return false
-    addConnection(pending.moduleId, pending.port, toModuleId, toPort)
+    if (fits(pending, toModuleId, toPort)) addConnection(pending.moduleId, pending.port, toModuleId, toPort)
+    else snapBack()
     grabbedInputRef.current = null
     stickyRef.current = false
     setPendingOutput(null)
     return true
-  }, [addConnection])
+  }, [addConnection, fits, snapBack])
 
   const cancelPending = useCallback(() => {
     stickyRef.current = false
@@ -201,6 +225,7 @@ export function PatchRoutingProvider({ initialConnections, children }) {
     jackRefs,
     lockedRef,
     visibilityRef,
+    fits,
     registerJack,
     selectOutput,
     grabInput,
@@ -210,7 +235,7 @@ export function PatchRoutingProvider({ initialConnections, children }) {
     removeConnection,
     removeModuleConnections,
     loadPatch,
-  }), [registerJack, selectOutput, grabInput, completeInput, cancelPending, addConnection, removeConnection, removeModuleConnections, loadPatch])
+  }), [fits, registerJack, selectOutput, grabInput, completeInput, cancelPending, addConnection, removeConnection, removeModuleConnections, loadPatch])
 
   // Pre-compute per-module connected-input map once per connection change.
   // Replaces N × O(connections) per-module scans with a single O(connections) pass.

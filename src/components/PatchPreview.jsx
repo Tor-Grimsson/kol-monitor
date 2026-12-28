@@ -1,31 +1,23 @@
 // PatchPreview — renders a patch's rack layout read-only at 50% scale
 
-import { useRef } from 'react'
 import { CasePowerProvider } from '../hooks/useCasePower.jsx'
 import { ModuleRegistryProvider } from '../hooks/useModuleRegistry.jsx'
 import { PatchRoutingProvider } from '../hooks/usePatchRouting.jsx'
 import { ModuleInitContext } from '../hooks/useModuleEnabled.js'
 import { MODULE_DEFS } from '../modules/registry'
-import { TOTAL_HP, hpToPx, ROW_WIDTH } from '../modules/utility/eurorack'
-import Case, { RackRow } from '../modules/utility/Case.jsx'
+import { ROW_WIDTH } from '../modules/utility/eurorack'
+import { RackCase, RackRow, RackSlot } from '@kolkrabbi/kol-hardware'
 
 function PreviewSlot({ mod }) {
   const def = MODULE_DEFS[mod.type]
   if (!def) return null
   const Comp = def.component
-  const u = def.u || 3
-  const aspectDiv = u === 1 ? 12 : 4
   return (
-    <div style={{
-      width: hpToPx(def.hp),
-      aspectRatio: `${def.hp * aspectDiv} / ${TOTAL_HP}`,
-      flexShrink: 0,
-      overflow: 'hidden',
-    }}>
+    <RackSlot hp={def.hp} u={def.u || 3}>
       <ModuleInitContext.Provider value={{ enabled: true }}>
         <Comp id={`preview-${mod.id}`} init={{ enabled: true }} />
       </ModuleInitContext.Provider>
-    </div>
+    </RackSlot>
   )
 }
 
@@ -47,7 +39,7 @@ export default function PatchPreview({ patch, scale = 0.5 }) {
         <PatchRoutingProvider>
           <div style={{ pointerEvents: 'none', width: scaledWidth, height: scaledHeight, overflow: 'hidden', flexShrink: 0 }}>
             <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-              <Case>
+              <RackCase>
                 {rows.map(row => {
                   const sorted = [...(row.modules || [])].sort((a, b) => a.offset - b.offset)
                   return (
@@ -60,7 +52,7 @@ export default function PatchPreview({ patch, scale = 0.5 }) {
                     </RackRow>
                   )
                 })}
-              </Case>
+              </RackCase>
             </div>
           </div>
         </PatchRoutingProvider>

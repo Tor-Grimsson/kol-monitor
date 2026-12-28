@@ -5,12 +5,11 @@
 import { useState, useRef } from 'react'
 import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
-import { points, readScalar, readCv } from '../../hooks/signals'
+import { points, readCv } from '../../hooks/signals'
 import { sinLut, cosLut } from '../../hooks/trigLut'
+import { ModuleWaveform } from '@kolkrabbi/kol-hardware'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import Knob from '../parametric/Knob'
-import IconSelect from '../parametric/IconSelect'
+import JackSocket from '../utility/JackSocket'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
 
 const SHAPES = ['line', 'grid', 'circle', 'spiral', 'lissa']
@@ -107,39 +106,31 @@ function generate(shape, freq, density, phase, t) {
   return { pts, edges }
 }
 
-function LineGenPanel({ shape, freq, density, speed, enabled, onToggle, onShapeChange, onFreqChange, onDensityChange, onSpeedChange, id, freqConn, freqInRef, densConn, densInRef, spdConn, spdInRef, outRef }) {
-  const rowStyle = { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, width: '100%', padding: '0 2px' }
+const WORDS = { in: 'in', frq: 'frq', den: 'den', spd: 'spd', out: 'out' }
+const SHAPE_ITEMS = [
+  { value: 'line', icon: 'line' }, { value: 'grid', icon: 'line-grid' }, { value: 'circle', icon: 'line-circle' },
+  { value: 'spiral', icon: 'line-spiral' }, { value: 'lissa', icon: 'line-lissa', label: 'lissajous' },
+]
 
+/* the face is KOL's `ModuleWaveform` (kol-ds-ui plan-2026-12-09-fxr-forks-home 4.4); the engine, its state and the wiring are this repo's */
+function LineGenPanel({ enabled, onToggle, ...face }) {
   return (
     <Module label="LineGen" enabled={enabled} onToggle={onToggle}>
-      <div style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'center',
-        justifyContent: 'space-between', height: '100%', padding: '4px 0',
-      }}>
-        <IconSelect value={shape} onChange={onShapeChange} columns={3} items={[
-          { value: 'line', icon: 'line' }, { value: 'grid', icon: 'line-grid' }, { value: 'circle', icon: 'line-circle' },
-          { value: 'spiral', icon: 'line-spiral' }, { value: 'lissa', icon: 'line-lissa', label: 'lissajous' },
-        ]} />
-        <div style={rowStyle}>
-          <LabeledJack type="in" port="freq" moduleId={id} active={freqConn} signalRef={freqInRef} label="in" size="sm" />
-          <Knob value={freq} onChange={onFreqChange} label="frq" />
-        </div>
-        <div style={rowStyle}>
-          <LabeledJack type="in" port="dens" moduleId={id} active={densConn} signalRef={densInRef} label="in" size="sm" />
-          <Knob value={density} onChange={onDensityChange} label="den" />
-        </div>
-        <div style={rowStyle}>
-          <LabeledJack type="in" port="spd" moduleId={id} active={spdConn} signalRef={spdInRef} label="in" size="sm" />
-          <Knob value={speed} onChange={onSpeedChange} label="spd" />
-        </div>
-        <LabeledJack type="out" port="out" moduleId={id} signalRef={outRef} label="out" />
-      </div>
+      <ModuleWaveform {...face} ports={['freq', 'dens', 'spd']} columns={3} jack={JackSocket} words={WORDS} shapes={SHAPE_ITEMS} />
     </Module>
   )
 }
 
-export default function LineGenModule({ id = 'line1', init, preview }) {
-  if (preview) return <LineGenPanel shape="circle" freq={20} density={50} speed={50} enabled={false} onToggle={() => {}} onShapeChange={() => {}} onFreqChange={() => {}} onDensityChange={() => {}} onSpeedChange={() => {}} id={id} freqConn={false} freqInRef={{ current: null }} densConn={false} densInRef={{ current: null }} spdConn={false} spdInRef={{ current: null }} outRef={{ current: null }} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function LineGenModule(props) {
+  return props.preview ? <LineGenModulePreview {...props} /> : <LineGenModuleLive {...props} />
+}
+
+function LineGenModulePreview({ id = 'line1' }) {
+  return <LineGenPanel shape="circle" freq={20} density={50} speed={50} enabled={false} onToggle={() => {}} onShapeChange={() => {}} onFreqChange={() => {}} onDensityChange={() => {}} onSpeedChange={() => {}} id={id} freqConn={false} freqInRef={{ current: null }} densConn={false} densInRef={{ current: null }} spdConn={false} spdInRef={{ current: null }} outRef={{ current: null }} />
+}
+
+function LineGenModuleLive({ id = 'line1', init }) {
 
   const [shape, setShape] = useState(init?.shape ?? 'circle')
   const [freq, setFreq] = useState(init?.freq ?? 20)
@@ -153,6 +144,7 @@ export default function LineGenModule({ id = 'line1', init, preview }) {
   const freqRef = useRef(20)
   const densityRef = useRef(50)
   const speedRef = useRef(50)
+  const phaseRef = useRef(0)
   const outRef = useRef(null)
   const freqInRef = useRef(null)
   const densInRef = useRef(null)
@@ -180,7 +172,7 @@ export default function LineGenModule({ id = 'line1', init, preview }) {
       spd: { type: 'scalar', cv: 'offset' },
     },
     outputs: { out: { type: 'points' } },
-    process: (inputs, dt, t) => {
+    process: (inputs, dt) => {
       if (!enabledRef.current) { outRef.current = null; return { out: null } }
       freqInRef.current = inputs.freq
       densInRef.current = inputs.dens
@@ -190,7 +182,8 @@ export default function LineGenModule({ id = 'line1', init, preview }) {
       const d = readCv(inputs.dens, densityRef.current)
       const s = readCv(inputs.spd, speedRef.current) / 50
 
-      const { pts, edges: edgeList } = generate(shapeRef.current, f, d, t * s, t * s)
+      phaseRef.current += dt * s // added up, so a new speed carries on from here
+      const { pts, edges: edgeList } = generate(shapeRef.current, f, d, phaseRef.current, phaseRef.current)
       const out = points(pts, edgeList)
       out.aspectLock = true
       outRef.current = out

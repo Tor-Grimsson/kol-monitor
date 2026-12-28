@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // generate-previews.js — Captures module and patch preview PNGs via Puppeteer
 // Usage: pnpm generate-previews   (--patches: the patch covers only · --only <name>: one module/patch)
-// Starts dev server, captures all modules and patches, saves to public/previews/
+// Starts dev server, captures all modules and patches, saves the modules to
+// docs/documentation/02-components/_assets/ (the docs embed them) and the patches to public/previews/
 
 import { spawn } from 'child_process'
 import { writeFileSync } from 'fs'
@@ -11,11 +12,11 @@ import puppeteer from 'puppeteer-core'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(__dirname, '..')
-const PORT = 5189 /* not 5179 — kol-mirror's generator holds it */
+const PORT = 5197 // its own, so it runs beside `pnpm dev`
 const BASE = `http://127.0.0.1:${PORT}`
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
-const MODULES_DIR = join(ROOT, 'public/previews/modules')
+const MODULES_DIR = join(ROOT, 'docs/documentation/02-components/_assets')
 const PATCHES_DIR = join(ROOT, 'public/previews/patches')
 
 // --only flag: capture a single module and/or patch by name
@@ -87,7 +88,7 @@ async function main() {
     if (ONLY) console.log(`Filtering to: ${ONLY} (${filteredModules.length} modules, ${filteredPatches.length} patches)`)
 
     for (const type of filteredModules) {
-      const out = join(MODULES_DIR, `${type}.png`)
+      const out = join(MODULES_DIR, `module-${type}.png`)
       process.stdout.write(`  module: ${type}...`)
       try {
         await page.goto(`${BASE}/dev/capture?kind=module&type=${type}`, { waitUntil: 'networkidle0', timeout: 15000 })
@@ -124,6 +125,12 @@ async function main() {
       const marked = [document.querySelector('[data-output-canvas]'), document.querySelector('[data-monitor-canvas]')].filter(Boolean)
       return marked.length ? Math.max(...marked.map(ink)) : -1
     })
+    /* a screen without its frame: the border and its rounded corners stay outside the picture, as the card draws its own */
+    const EDGE = 2
+    const shot = async (el) => {
+      const b = await el.boundingBox(), x = Math.ceil(b.x + EDGE), y = Math.ceil(b.y + EDGE)
+      return page.screenshot({ type: 'png', clip: { x, y, width: Math.floor(b.x + b.width - EDGE) - x, height: Math.floor(b.y + b.height - EDGE) - y } })
+    }
     const LIT = 40 // of 4096 — below it the output is a dim line or nothing
     const dark = []
     const blank = []
@@ -133,6 +140,8 @@ async function main() {
       try {
         await page.goto(`${BASE}/rack/patch/${name}`, { waitUntil: 'networkidle0', timeout: 20000 })
         await page.waitForSelector('[data-rack-view]', { timeout: 10000 })
+        /* the cables hang over the screens: KOL's cable layer is the one svg laid absolute at 0, 0 */
+        await page.addStyleTag({ content: 'svg[style*="position: absolute"][style*="top: 0"][style*="left: 0"] { visibility: hidden !important }' })
         await settle()
         if (await markedInk() < LIT) {
           const power = await page.evaluateHandle(() => [...document.querySelectorAll('span')].find((s) => s.textContent.trim() === 'MUTE')?.parentElement || null)
@@ -152,7 +161,7 @@ async function main() {
           return [document.querySelector('[data-output-canvas]'), document.querySelector('[data-monitor-canvas]')].find((c) => c && ink(c)) || null
         })
         if (marked.asElement()) {
-          await marked.asElement().screenshot({ path: out, type: 'png' })
+          writeFileSync(out, await shot(marked.asElement()))
           console.log(' ok')
           continue
         }
@@ -160,7 +169,7 @@ async function main() {
         for (const c of await page.$$('[data-rack-view] canvas')) {
           const box = await c.boundingBox()
           if (!box || box.width < 80 || box.height < 80) continue
-          const buf = await c.screenshot({ type: 'png' })
+          const buf = await shot(c)
           if (!best || buf.length > best.length) best = buf
         }
         if (best) {

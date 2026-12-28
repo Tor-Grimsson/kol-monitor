@@ -1,5 +1,6 @@
-// RackViewport — the core rack canvas with pan, zoom, snap, cables, workbench
-// Used by both VideoModulo (full page) and CreatePage (embedded)
+// RackViewport — the core rack canvas with pan, zoom, snap and cables
+// Used by both VideoModulo (the Rack screen's canvas) and CreatePage (embedded). The Rack screen hands in the cables'
+// visibility and lock (its dock and right Rail set them) and asks for the output frame; Create leaves them out.
 
 import { useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react'
 import usePersistedState from '../hooks/usePersistedState'
@@ -13,7 +14,7 @@ import { HP_PX } from '../modules/utility/eurorack'
 import PatchCableOverlay from '../modules/utility/PatchCableOverlay.jsx'
 import RackView from './RackView.jsx'
 import { useDotGrid, DOT_GRID_SIZE, DOT_GRID_IMAGE } from '../hooks/useDotGrid.js'
-import Workbench from './Workbench.jsx'
+import OutputPicture from '../chassis/OutputPicture.jsx'
 import FpsChip from '../components/FpsChip.jsx'
 import { toggleTransport as toggleTransportOf } from '../hooks/transport.js'
 import { useTouchGestures } from '../hooks/useTouchGestures.js'
@@ -26,7 +27,7 @@ const caseWidth = (hp) => hp * HP_PX + 52
 const MIN_ZOOM = 0.1
 const MAX_ZOOM = 2
 
-export default function RackViewport({ style, editMode: editModeOverride, viewLockedRef: viewLockedRefProp, snapPadding = 48, gridRef, onZoomChange, zoomSetterRef }) {
+export default function RackViewport({ style, editMode: editModeOverride, viewLockedRef: viewLockedRefProp, snapPadding = 48, gridRef, onZoomChange, zoomSetterRef, cableVisibility: cableVisibilityProp, cableLocked: cableLockedProp, onCableLocked, output = false }) {
   // The grid is the rack's SURFACE, not page chrome — it rides the same zoom and
   // pan the rack does. `zoom` scales the inner element and its `translate`, so the
   // visual pan is panOffset * zoom; the background matches by scaling its cell and
@@ -43,15 +44,18 @@ export default function RackViewport({ style, editMode: editModeOverride, viewLo
   const [zoom, setZoom] = usePersistedState('rack-zoom', 1)
   const localLockedRef = useRef(false)
   const viewLockedRef = viewLockedRefProp || localLockedRef
-  const [cableLocked, setCableLocked] = usePersistedState('rack-cableLocked', false)
-  const [cableVisibility, setCableVisibility] = usePersistedState('rack-cableVis', 'trans')
+  const [ownCableLocked, setOwnCableLocked] = usePersistedState('rack-cableLocked', false)
+  const [ownCableVisibility] = usePersistedState('rack-cableVis', 'trans')
+  const cableLocked = cableLockedProp ?? ownCableLocked
+  const setCableLocked = onCableLocked ?? setOwnCableLocked
+  const cableVisibility = cableVisibilityProp ?? ownCableVisibility
   routing.lockedRef.current = cableLocked
   routing.visibilityRef.current = cableVisibility
 
   const { controlRef } = useRenderLoop(modulesRef, connectionsRef, power, timingRef)
 
   // Delete (plan 16 W1): the module from the rack or the shelf, and every cable on it — park keeps its cables
-  const deleteModule = useCallback((id) => { routing.removeModuleConnections(id); rack.deleteModule(id) }, [routing.removeModuleConnections, rack.deleteModule])
+  const deleteModule = useCallback((id) => { routing.removeModuleConnections(id); rack.deleteModule(id) }, [routing.removeModuleConnections, rack.deleteModule]) // eslint-disable-line react-hooks/exhaustive-deps -- as it stood before plan 24: rack, routing not listed
 
   // Spacebar + drag to pan; a clean tap (no drag, <250ms) toggles the transport
   const spaceDown = useRef(false)
@@ -85,7 +89,7 @@ export default function RackViewport({ style, editMode: editModeOverride, viewLo
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- as it stood before plan 24: setPanOffset not listed
 
   // Wheel/trackpad pans the canvas
   const onTouchZoomRef = useRef(() => {})
@@ -93,7 +97,6 @@ export default function RackViewport({ style, editMode: editModeOverride, viewLo
     const el = rackOuterRef.current
     if (!el) return
     const onWheel = (e) => {
-      if (e.target.closest('[data-workbench]')) return
       e.preventDefault()
       if (viewLockedRef.current) return
       if (e.ctrlKey) {
@@ -109,21 +112,20 @@ export default function RackViewport({ style, editMode: editModeOverride, viewLo
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- as it stood before plan 24: setPanOffset, setZoom, viewLockedRef not listed
 
   // Two fingers pan + pinch-zoom (touch only — see useTouchGestures). Screen
-  // delta ÷ zoom so the rack sticks to the fingers; the workbench keeps its own
-  // native touch scroll.
+  // delta ÷ zoom so the rack sticks to the fingers.
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
   // The zoom the DOM was last laid out with — the size measurement below must
   // divide by this, not by the eager gesture zoom.
   const renderedRef = useRef({ z: zoom })
   renderedRef.current = { z: zoom }
-  const onTouchPan = useCallback((dx, dy) => setPanOffset(p => ({ x: p.x + dx / zoomRef.current, y: p.y + dy / zoomRef.current })), [])
+  const onTouchPan = useCallback((dx, dy) => setPanOffset(p => ({ x: p.x + dx / zoomRef.current, y: p.y + dy / zoomRef.current })), []) // eslint-disable-line react-hooks/exhaustive-deps -- as it stood before plan 24: setPanOffset not listed
   // Anchored on the fingers. The outer is a centring grid whose one auto
   // track sizes to the rack: while the rack is SMALLER than the box the track
-  // stretches and the rack sits at (W − w·z)/2; once it overflows, the track is
+  // stretches and the rack sits at (W − w * z)/2; once it overflows, the track is
   // the rack and start-aligns — origin 0 (measured, not assumed: the negative
   // "unsafe centre" never happens here). Translate rides inside the zoom.
   // Predict the origin at z0 and z1 and shift pan so the content point under
@@ -143,10 +145,10 @@ export default function RackViewport({ style, editMode: editModeOverride, viewLo
     const mx = mid.x - cr.left, my = mid.y - cr.top
     setPanOffset(p => ({ x: p.x + (mx - o1.x) / z1 - (mx - o0.x) / z0, y: p.y + (my - o1.y) / z1 - (my - o0.y) / z0 }))
     setZoom(z1)
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- as it stood before plan 24: setPanOffset, setZoom not listed
   /* the wheel listener (pinch) reads the touch path through a ref, set after render — `onTouchZoom` is stable */
   useLayoutEffect(() => { onTouchZoomRef.current = onTouchZoom }, [onTouchZoom])
-  useTouchGestures(rackOuterRef, { onPan: onTouchPan, onZoom: onTouchZoom, ignore: '[data-workbench]' })
+  useTouchGestures(rackOuterRef, { onPan: onTouchPan, onZoom: onTouchZoom })
 
   // A consumer's zoom control (Create's − % + bar) drives THIS zoom, and reads
   // it back — one store, the one the keys, wheel and pinch already write.
@@ -228,7 +230,7 @@ export default function RackViewport({ style, editMode: editModeOverride, viewLo
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
     return () => { window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp) }
-  }, [zoom])
+  }, [zoom]) // eslint-disable-line react-hooks/exhaustive-deps -- as it stood before plan 24: connectionsRef, modulesRef, setPanOffset, setZoom not listed
 
   // Snap to position 7 (top-left) on mount
   const initialSnapRef = useRef(false)
@@ -259,6 +261,14 @@ export default function RackViewport({ style, editMode: editModeOverride, viewLo
     el.style.setProperty('background-position', `${panOffset.x * zoom}px ${panOffset.y * zoom}px`)
   }, [gridRef, dotGrid, zoom, panOffset.x, panOffset.y])
 
+  /* the output frame's press: the rack slides until that module is in the middle of the view */
+  const goTo = useCallback((id) => {
+    const outer = rackOuterRef.current, el = rackRef.current?.querySelector(`[data-module-id="${CSS.escape(id)}"]`)
+    if (!outer || !el) return
+    const r = el.getBoundingClientRect(), c = outer.getBoundingClientRect(), z = zoomRef.current
+    setPanOffset((p) => ({ x: p.x + (c.left + c.width / 2 - r.left - r.width / 2) / z, y: p.y + (c.top + c.height / 2 - r.top - r.height / 2) / z }))
+  }, [setPanOffset])
+
   return (
     <RenderControlProvider value={controlRef}>
       <div
@@ -267,9 +277,7 @@ export default function RackViewport({ style, editMode: editModeOverride, viewLo
         style={{
           flex: 1, minHeight: 0, overflow: 'hidden', display: 'grid', placeItems: 'center', position: 'relative',
           /* every touch on the viewport is ours — including the margin around the
-             rack, which on Create is most of the screen. A scroller INSIDE (the
-             workbench list) keeps its own gesture: touch-action is resolved only up
-             to the nearest scroll container, not through it. */
+             rack, which on Create is most of the screen. */
           touchAction: 'none',
           ...(dotGrid && !gridRef ? {
             backgroundImage: DOT_GRID_IMAGE,
@@ -295,22 +303,7 @@ export default function RackViewport({ style, editMode: editModeOverride, viewLo
 
         <FpsChip show={showFps} />
 
-        {/* the edit-mode rail — a DS bottom Rail over the rack, mounted always so it slides; × / Esc leave edit mode */}
-        <Workbench
-          open={!!(editModeOverride !== undefined ? editModeOverride : rack.editMode)}
-          onClose={editModeOverride !== undefined ? undefined : () => rack.setEditMode(false)}
-          modules={rack.workbench}
-          rows={rack.rows}
-          caseHp={rack.caseHp}
-          onSetCaseHp={rack.setCaseHp}
-          onAddModule={rack.addModule}
-          onReturn={rack.returnFromWorkbench}
-          onPark={rack.sendToWorkbench}
-          onDelete={deleteModule}
-          onAddRow={rack.addRow}
-          onRemoveRow={rack.removeRow}
-          onSetRowHeight={rack.setRowHeight}
-        />
+        {output && <OutputPicture rows={rack.rows} connections={routing.connections} fieldRef={rackRef} onGo={goTo} />}
       </div>
     </RenderControlProvider>
   )

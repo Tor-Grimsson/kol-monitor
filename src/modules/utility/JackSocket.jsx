@@ -25,7 +25,8 @@ export default function JackSocket({ type = 'out', port, moduleId, signalRef, ac
   const pending = type === 'out'
     && routing?.pendingOutput?.port === port
     && routing?.pendingOutput?.moduleId === moduleId
-  const dimPending = !!routing?.pendingOutput
+  // while a cable is in the air only the inputs that can take it light (plan 28, 6.4)
+  const dimPending = !!routing?.pendingOutput && (type === 'out' || routing.fits(routing.pendingOutput, moduleId, port))
   const connected = active || (type === 'out' && routing?.connections?.some(c => c.fromModuleId === moduleId && c.fromPort === port))
 
   // Inputs with no `cv` metadata = primary signal jacks (green); `cv: 'attenuate'`

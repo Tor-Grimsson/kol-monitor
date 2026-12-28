@@ -10,7 +10,7 @@ export default function usePersistedState(key, defaultValue) {
         const parsed = JSON.parse(stored)
         if (key in parsed) return parsed[key]
       }
-    } catch {}
+    } catch { /* storage unavailable */ }
     return defaultValue
   })
 
@@ -20,7 +20,7 @@ export default function usePersistedState(key, defaultValue) {
       const obj = stored ? JSON.parse(stored) : {}
       obj[key] = value
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(obj))
-    } catch {}
+    } catch { /* storage unavailable */ }
   }, [key, value])
 
   return [value, setValue]

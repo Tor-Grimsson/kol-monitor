@@ -1,79 +1,132 @@
 // SlitEchoModule — analog TV emulator, the raster descendant of Magneto.
 // Broadcast repeater chain + vidicon persistence + slitscan + Vasulka/Paik
 // hacking layer (scanline skew, v-roll, chroma split, sync tear).
-// Terminal display module: consumes signals, prints pixels, outputs nothing —
-// wire protocol stays vector (ARCHITECTURE §1/§7). All ops are drawImage /
-// filter / globalCompositeOperation — no getImageData in the loop.
+// It runs on the raster engine (plan 23, 3.10) as two passes: slitscan with persistence and the repeater chain, then
+// the hack chain. The 2D engine it replaced is in `_local/retired/014-slit-echo-2d-engine/`. It takes a vector
+// signal, which it draws itself, or a picture, and it has an `out`.
+// What changed with the move: every delay is in seconds of the loop's time (48 frames at 60 a second = 0.8 s), where
+// it was counted in frames; the VHS noise is a hash of the frame, the same on every run; and `trail` and `spin` work
+// (in the 2D engine the live picture was laid over the persistence with no holes, so neither could be seen).
 // Design doc: .kol/llm-plan/08-slit-echo-dev.md
-// 20HP 3U, display category.
+// 24HP 3U, raster category.
+// The face is KOL's `ModuleSlitEcho` (kol-hardware; kol-ds-ui plan-2026-12-09-fxr-forks-home 4.4); the engine, state and
+// wiring are this repo's. The face has no `out` jack yet, so one sits under it here.
 
 import { useRef, useState } from 'react'
 import { useCanvasLoop } from '../../hooks/useCanvasLoop'
 import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
-import { readCv, readScalar } from '../../hooks/signals'
+import { raster, readCv, readScalar } from '../../hooks/signals'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import CvKnob from '../parametric/CvKnob'
-import Knob from '../parametric/Knob'
-import FlipToggle from '../parametric/FlipToggle'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
-import { drawSignal } from './drawSignal'
+import { drawRaster, drawSignal } from './drawSignal'
+import JackSocket from '../utility/JackSocket'
+import { LabeledJack, ModuleSlitEcho } from '@kolkrabbi/kol-hardware'
+import { pass, supported, upload } from '../../raster/engine/engine.js'
+import { useRasterKit } from '../../raster/engine/kit.js'
+import { RING_GLSL, ringUniforms } from '../../raster/units/ring.js'
 
-// Frame-indexed ring — deliberate: analog TV has no timestamps, a frame is a
-// field. Unlike Magneto's wall-clock tape, dropped FPS here degrades the
-// picture like a bad transmitter would. ponytail: 48 frames ≈ 0.8s at 60fps.
-const RING = 48
+// The ring: 32 frames at 640×360, written 30 times a second, a little over a second back. The slit reads up to 0.8 s.
+const RING = 32, RING_W = 640, RING_H = 360
+const SLIT_REACH = 47 / 60
 const TEAR_SECONDS = 0.3
-const SKEW_BANDS = 24
-const WOB_BANDS = 24
 const DUMMY_HIST = new Float32Array(2)
-// Echo-generation filter strings are deterministic in g — built once instead
-// of a template per drawImage per frame (G6's free half, fable-audit-2)
-const ECHO_FILTERS = [null, ...Array.from({ length: 6 }, (_, i) => {
-  const g = i + 1
-  return `blur(${(g * 0.5).toFixed(1)}px) saturate(${Math.max(40, 100 - g * 12)}%)`
-})]
+// the vector picture is drawn on a canvas of this size, scaled from the screen's own size, so a line weighs on the
+// picture what it weighs on the screen
+const FRESH_W = 640, FRESH_H = 360
+const LINE_WEIGHT = 271 / 238
 
-function makeCanvas(w, h) {
-  const c = document.createElement('canvas')
-  c.width = w
-  c.height = h
-  return c
+// 1. slitscan across the ring, the repeater chain, persistence
+const SLIT = RING_GLSL + `uniform sampler2DArray ring; uniform sampler2D src, last;
+uniform float slit, bands, axis, gens, hop, fade, keep, spin;
+// the tube before it was switched on is black, not the first frame over again
+vec4 back(vec2 uv, float age) { return age * 30.0 - uRingPhase > uRingFilled - 0.5 ? vec4(0.0) : past(ring, uv, age); }
+vec3 soft(vec2 uv, float age, float g) {
+  // each relay hop is softer and paler
+  vec2 d = g * 0.5 / vec2(320.0, 180.0);
+  vec3 c = (back(uv + vec2(d.x, 0.0), age) + back(uv - vec2(d.x, 0.0), age) + back(uv + vec2(0.0, d.y), age) + back(uv - vec2(0.0, d.y), age)).rgb * 0.25;
+  return mix(vec3(luma(c)), c, max(0.4, 1.0 - g * 0.12));
 }
+void main() {
+  vec3 c = texture(src, vUv).rgb;
+  if (slit >= 0.02) {
+    float pos = axis > 0.5 ? vUv.x : 1.0 - vUv.y;
+    float age = floor(floor(pos * bands) / max(1.0, bands - 1.0) * slit * 47.0 + 0.5) / 60.0;
+    if (age > 0.02) c = back(vUv, age).rgb;
+  }
+  float a = 1.0;
+  for (int g = 1; g <= 6; g++) {
+    if (float(g) > gens) break;
+    a *= fade;
+    if (a * 0.55 < 0.02) break;
+    c += soft(vUv, float(g) * hop, float(g)) * a * 0.55;
+  }
+  // persistence: what was on the tube fades by a rate per second, and turns with spin as it goes
+  if (keep > 0.001) {
+    vec2 p = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    float cs = cos(spin), sn = sin(spin);
+    p = vec2(p.x * cs - p.y * sn, p.x * sn + p.y * cs) / vec2(uRes.x / uRes.y, 1.0) + 0.5;
+    if (p.x >= 0.0 && p.x <= 1.0 && p.y >= 0.0 && p.y <= 1.0) c = max(c, texture(last, p).rgb * keep);
+  }
+  o = vec4(min(c, 1.0), 1.0);
+}`
 
-function SlitEchoPanel({ canvasRef, trail, echo, space, fade, slit, bands, axis, skew, roll, split, wob, spin, crt, vhs, enabled, onToggle, id,
-  onTrail, onEcho, onSpace, onFade, onSlit, onBands, onAxis, onSkew, onRoll, onSplit, onWob, onSpin, onCrt, onVhs,
-  inConn, inRef, penConn, penRef, trigConn, trigRef, sltConn, sltRef, skwConn, skwRef, rllConn, rllRef, splConn, splRef, wobConn, wobRef }) {
+// 2. the hack chain: roll, skew and tear, wobbulator, chroma split, vhs, crt
+const HACK = `uniform sampler2D src;
+uniform float roll, skew, tear, seed, wob, split, vhs, crt;
+// the hue turned as a CSS hue-rotate turns it, which keeps the brightness: the ghosts were drawn with that filter
+vec3 turn(vec3 c, float a) {
+  float k = cos(a), n = sin(a);
+  return clamp(vec3(
+    dot(c, vec3(0.213 + k * 0.787 - n * 0.213, 0.715 - k * 0.715 - n * 0.715, 0.072 - k * 0.072 + n * 0.928)),
+    dot(c, vec3(0.213 - k * 0.213 + n * 0.143, 0.715 + k * 0.285 + n * 0.140, 0.072 - k * 0.072 - n * 0.283)),
+    dot(c, vec3(0.213 - k * 0.213 - n * 0.787, 0.715 - k * 0.715 + n * 0.715, 0.072 + k * 0.928 + n * 0.072))), 0.0, 1.0);
+}
+// the picture after roll, skew and wobble, at a point counted from the top left
+vec3 hacked(vec2 p) {
+  if (wob >= 0.02) p.y -= sin(floor(p.x * 24.0) * 0.8 + uTime * 1.9) * wob * 0.06;
+  if (p.y < 0.0 || p.y > 1.0) return vec3(0.0);
+  float b = floor(p.y * 24.0), dx = 0.0;
+  if (skew > 0.02 || tear > 0.5) dx = sin(b * 0.7 + uTime * 2.2) * skew * 0.06;
+  if (tear > 0.5 && hash(vec2(b, seed)) > 0.72) dx += (hash(vec2(seed, b)) - 0.5) * 0.3;
+  p.x -= dx;
+  if (p.x < 0.0 || p.x > 1.0) return vec3(0.0);
+  return texture(src, vec2(p.x, 1.0 - fract(p.y - roll))).rgb;
+}
+void main() {
+  vec2 p = vec2(vUv.x, 1.0 - vUv.y);
+  vec3 c = hacked(p);
+  if (split >= 0.02) {
+    float off = split * 0.02 + (tear > 0.5 ? 0.00625 : 0.0);
+    c += (turn(hacked(p - vec2(off, 0.0)), 2.0944) + turn(hacked(p + vec2(off, 0.0)), 4.1888)) * 0.35;
+  }
+  if (vhs >= 0.02) {
+    // the tracking band at the foot, thrown sideways anew every frame, and a few white dropout streaks
+    float band = max(0.011, 0.07 * vhs);
+    if (p.y > 1.0 - band) c = hacked(p - vec2((hashT(vec2(3.0, 9.0)) - 0.5) * 0.12 * vhs, 0.0));
+    float row = floor(p.y * 180.0);
+    float n = floor(vhs * 5.0 * hashT(vec2(1.0, 2.0)) + 0.5);
+    for (int i = 0; i < 5; i++) {
+      if (float(i) >= n) break;
+      float k = float(i) * 7.0, at = floor(hashT(vec2(k, 4.0)) * 180.0), x0 = hashT(vec2(k, 5.0)) * 0.7;
+      if (row == at && p.x > x0 && p.x < x0 + 0.05 + hashT(vec2(k, 6.0)) * 0.25) c = mix(c, vec3(1.0), 0.5);
+    }
+  }
+  if (crt >= 0.02) {
+    if (mod(floor(p.y * 180.0), 3.0) == 1.0) c *= 1.0 - crt * 0.35;
+    float d = distance(p * vec2(320.0, 180.0), vec2(160.0, 90.0));
+    c *= 1.0 - crt * 0.7 * 0.55 * smoothstep(63.0, 240.0, d);
+  }
+  o = vec4(clamp(c, 0.0, 1.0), 1.0);
+}`
+
+function SlitEchoPanel({ enabled, onToggle, outRef, ...face }) {
   return (
     <Module label="Slit-Echo" enabled={enabled} onToggle={onToggle}>
-      <div style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: 4 }}>
-        <canvas
-          ref={canvasRef}
-          width={320}
-          height={180}
-          style={{ flex: 1, width: '100%', borderRadius: 2, border: '1px solid var(--kol-fg-08)' }}
-        />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-          <Knob value={trail} onChange={onTrail} label="trail" />
-          <Knob value={echo} onChange={onEcho} label="echo" />
-          <Knob value={space} onChange={onSpace} label="space" />
-          <Knob value={fade} onChange={onFade} label="fade" />
-          <CvKnob port="slt" moduleId={id} active={sltConn} signalRef={sltRef} value={slit} onChange={onSlit} label="slit" />
-          <Knob value={bands} onChange={onBands} label="bands" />
-          <FlipToggle value={axis} onChange={onAxis} labelA="h" labelB="v" />
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-          <CvKnob port="skw" moduleId={id} active={skwConn} signalRef={skwRef} value={skew} onChange={onSkew} label="skew" />
-          <CvKnob port="wob" moduleId={id} active={wobConn} signalRef={wobRef} value={wob} onChange={onWob} label="wob" />
-          <CvKnob port="rll" moduleId={id} active={rllConn} signalRef={rllRef} value={roll} onChange={onRoll} label="roll" />
-          <CvKnob port="spl" moduleId={id} active={splConn} signalRef={splRef} value={split} onChange={onSplit} label="split" />
-          <Knob value={spin} onChange={onSpin} label="spin" bipolar />
-          <Knob value={crt} onChange={onCrt} label="crt" />
-          <Knob value={vhs} onChange={onVhs} label="vhs" />
-          <LabeledJack type="in" port="trig" moduleId={id} active={trigConn} signalRef={trigRef} label="tear" />
-          <LabeledJack type="in" port="in" moduleId={id} active={inConn} signalRef={inRef} label="in" />
-          <LabeledJack type="in" port="pen" moduleId={id} active={penConn} signalRef={penRef} label="pen" size="sm" />
+      <div className="flex h-full flex-col gap-1">
+        <div className="min-h-0 flex-1"><ModuleSlitEcho jack={JackSocket} {...face} /></div>
+        <div className="flex shrink-0 justify-end">
+          <LabeledJack jackComponent={JackSocket} type="out" port="out" moduleId={face.id} signalRef={outRef} label="out" size="sm" />
         </div>
       </div>
     </Module>
@@ -82,10 +135,18 @@ function SlitEchoPanel({ canvasRef, trail, echo, space, fade, slit, bands, axis,
 
 const NULL_REF = { current: null }
 
-export default function SlitEchoModule({ id = 'slitEcho1', init, preview }) {
-  if (preview) return <SlitEchoPanel canvasRef={{ current: null }} trail={55} echo={40} space={30} fade={60} slit={45} bands={40} axis={false} skew={20} roll={0} split={25} wob={0} spin={0} crt={30} vhs={0} enabled={false} onToggle={() => {}} id={id}
+/* the preview and the live module are two components, so no hook follows a return */
+export default function SlitEchoModule(props) {
+  return props.preview ? <SlitEchoModulePreview {...props} /> : <SlitEchoModuleLive {...props} />
+}
+
+function SlitEchoModulePreview({ id = 'slitEcho1' }) {
+  return <SlitEchoPanel canvasRef={{ current: null }} trail={55} echo={40} space={30} fade={60} slit={45} bands={40} axis={false} skew={20} roll={0} split={25} wob={0} spin={0} crt={30} vhs={0} enabled={false} onToggle={() => {}} id={id}
     onTrail={() => {}} onEcho={() => {}} onSpace={() => {}} onFade={() => {}} onSlit={() => {}} onBands={() => {}} onAxis={() => {}} onSkew={() => {}} onRoll={() => {}} onSplit={() => {}} onWob={() => {}} onSpin={() => {}} onCrt={() => {}} onVhs={() => {}}
-    inConn={false} inRef={NULL_REF} penConn={false} penRef={NULL_REF} trigConn={false} trigRef={NULL_REF} sltConn={false} sltRef={NULL_REF} skwConn={false} skwRef={NULL_REF} rllConn={false} rllRef={NULL_REF} splConn={false} splRef={NULL_REF} wobConn={false} wobRef={NULL_REF} />
+    inConn={false} inRef={NULL_REF} outRef={NULL_REF} penConn={false} penRef={NULL_REF} trigConn={false} trigRef={NULL_REF} sltConn={false} sltRef={NULL_REF} skwConn={false} skwRef={NULL_REF} rllConn={false} rllRef={NULL_REF} splConn={false} splRef={NULL_REF} wobConn={false} wobRef={NULL_REF} />
+}
+
+function SlitEchoModuleLive({ id = 'slitEcho1', init }) {
 
   const canvasRef = useRef(null)
   const [trail, setTrail] = useState(init?.trail ?? 55)
@@ -131,11 +192,11 @@ export default function SlitEchoModule({ id = 'slitEcho1', init, preview }) {
   const prevTrigRef = useRef(false)
   const tearUntilRef = useRef(0)
   const tearSeedRef = useRef(1)
-  const timeRef = useRef(0)
   const rollPosRef = useRef(0)
 
-  // Pixel machinery, sized lazily to the visible canvas
-  const pixRef = useRef({ w: 0, h: 0, fresh: null, live: null, accA: null, accB: null, hackA: null, hackB: null, vig: null, scan: null, ring: null, ringIdx: 0 })
+  const kit = useRasterKit()
+  const outRef = useRef(null)
+  const eng = useRef({ canvas: null, ctx: null, flip: false, a: {}, b: {}, ina: {}, inb: {} }).current
 
   const cp = useConnectedPorts(id)
   const saveStateRef = useRef({})
@@ -145,7 +206,7 @@ export default function SlitEchoModule({ id = 'slitEcho1', init, preview }) {
     id,
     stateRef: saveStateRef,
     inputs: {
-      in: { type: 'any' },
+      in: { type: 'any', raster: true },
       pen: { type: 'pen' },
       trig: { type: 'scalar' },
       slt: { type: 'scalar', cv: 'offset' },
@@ -154,9 +215,9 @@ export default function SlitEchoModule({ id = 'slitEcho1', init, preview }) {
       spl: { type: 'scalar', cv: 'offset' },
       wob: { type: 'scalar', cv: 'offset' },
     },
-    outputs: {},
+    outputs: { out: { type: 'raster' } },
     process: (inputs, dt, t) => {
-      inSigRef.current = enabledRef.current ? inputs.in : null
+      inSigRef.current = inputs.in
       penInRef.current = inputs.pen
       trigInRef.current = inputs.trig
       sltInRef.current = inputs.slt
@@ -164,7 +225,6 @@ export default function SlitEchoModule({ id = 'slitEcho1', init, preview }) {
       rllInRef.current = inputs.rll
       splInRef.current = inputs.spl
       wobInRef.current = inputs.wob
-      timeRef.current = t
       // Sync tear — rising edge on trig kicks a short burst of band displacement
       const trigHigh = inputs.trig ? readScalar(inputs.trig) > 0 : false
       if (trigHigh && !prevTrigRef.current) {
@@ -175,7 +235,62 @@ export default function SlitEchoModule({ id = 'slitEcho1', init, preview }) {
       // v-roll position advances at roll rate (dt-based, knob+CV)
       const rollVal = readCv(inputs.rll, rollRef.current) / 100
       rollPosRef.current = (rollPosRef.current + dt * rollVal * 0.8) % 1
-      return {}
+
+      outRef.current = null
+      if (!supported()) return { out: null }
+      // ---- fresh: a picture as it comes, or the vector signal drawn here ----
+      const sig = inputs.in
+      let fresh
+      if (sig?.type === 'raster') fresh = sig.value
+      else {
+        fresh = kit.frame('fresh')
+        if (!fresh) return { out: null }
+        if (!eng.canvas) { eng.canvas = document.createElement('canvas'); eng.canvas.width = FRESH_W; eng.canvas.height = FRESH_H; eng.ctx = eng.canvas.getContext('2d') }
+        const fctx = eng.ctx
+        fctx.setTransform(1, 0, 0, 1, 0, 0)
+        fctx.fillStyle = '#000' // inks: canvas
+        fctx.fillRect(0, 0, FRESH_W, FRESH_H)
+        // the line keeps the weight it had: the `out` jack row took 33 px off the screen (271 to 238), and a pen's
+        // thickness is in screen pixels, so drawn at the screen's own size the line covered 6.5 percent more of it
+        const sw = (canvasRef.current?.width || 320) * LINE_WEIGHT, sh = (canvasRef.current?.height || 180) * LINE_WEIGHT
+        fctx.setTransform(FRESH_W / sw, 0, 0, FRESH_H / sh, 0, 0)
+        if (sig) drawSignal(fctx, sig, 0, 0, sw, sh, DUMMY_HIST, 0, DUMMY_HIST.length, inputs.pen)
+        upload(fresh, eng.canvas)
+      }
+      const ring = kit.ring('ring', RING, RING_W, RING_H)
+      eng.flip = !eng.flip
+      const acc = kit.frame(eng.flip ? 'accA' : 'accB'), prev = kit.frame(eng.flip ? 'accB' : 'accA'), target = kit.target()
+      if (!ring || !acc || !prev || !target) return { out: null }
+      kit.feed(ring, fresh, t)
+
+      // ---- 1. slitscan, repeater chain, persistence ----
+      const a = eng.a
+      ringUniforms(ring, t, a)
+      a.slit = readCv(inputs.slt, slitRef.current) / 100
+      a.bands = Math.max(4, Math.round(4 + (bandsRef.current / 100) * 60))
+      a.axis = axisRef.current ? 1 : 0
+      a.gens = Math.round((echoRef.current / 100) * 6)
+      a.hop = (2 + Math.round((spaceRef.current / 100) * 12)) / 60
+      a.fade = fadeRef.current / 100
+      a.keep = Math.pow((trailRef.current / 100) * 0.97, dt * 60)
+      a.spin = (spinRef.current / 100) * 0.05 * dt * 60
+      eng.ina.src = fresh; eng.ina.ring = ring; eng.ina.last = prev
+      pass(SLIT, eng.ina, a, acc)
+
+      // ---- 2. hack chain: roll → skew(+tear) → wobbulator → split → vhs → crt ----
+      const b = eng.b
+      b.roll = rollPosRef.current
+      b.skew = readCv(inputs.skw, skewRef.current) / 100
+      b.tear = t < tearUntilRef.current ? 1 : 0
+      b.seed = tearSeedRef.current % 1000
+      b.wob = readCv(inputs.wob, wobRef.current) / 100
+      b.split = readCv(inputs.spl, splitRef.current) / 100
+      b.vhs = vhsRef.current / 100
+      b.crt = crtRef.current / 100
+      eng.inb.src = acc
+      pass(HACK, eng.inb, b, target)
+      outRef.current = raster(target)
+      return { out: outRef.current }
     },
   })
 
@@ -185,218 +300,12 @@ export default function SlitEchoModule({ id = 'slitEcho1', init, preview }) {
     const ctx = canvas.getContext('2d')
     const w = canvas.width, h = canvas.height
     if (!w || !h) return
-
-    if (!enabledRef.current) {
-      ctx.fillStyle = 'rgba(8,8,8,1)'
-      ctx.fillRect(0, 0, w, h)
-      return
-    }
-
-    const px = pixRef.current
-    if (px.w !== w || px.h !== h) {
-      px.w = w; px.h = h
-      px.fresh = makeCanvas(w, h)
-      px.live = makeCanvas(w, h)
-      px.accA = makeCanvas(w, h)
-      px.accB = makeCanvas(w, h)
-      px.hackA = makeCanvas(w, h)
-      px.hackB = makeCanvas(w, h)
-      px.ring = Array.from({ length: RING }, () => makeCanvas(w, h))
-      px.ringIdx = 0
-      // Cached vignette overlay for the CRT pass
-      px.vig = makeCanvas(w, h)
-      const vctx = px.vig.getContext('2d')
-      const grad = vctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.75)
-      grad.addColorStop(0, 'rgba(0,0,0,0)')
-      grad.addColorStop(1, 'rgba(0,0,0,0.55)')
-      vctx.fillStyle = grad
-      vctx.fillRect(0, 0, w, h)
-      // Cached scanlines, same trick as the vignette: opaque black lines drawn
-      // once, intensity applied at draw time via globalAlpha — h/3 fillRects
-      // per frame become one drawImage (G7, fable-audit-2)
-      px.scan = makeCanvas(w, h)
-      const sctx = px.scan.getContext('2d')
-      sctx.fillStyle = '#000'
-      for (let y = 1; y < h; y += 3) sctx.fillRect(0, y, w, 1)
-    }
-
-    // ---- 1. fresh: vector render of the input ----
-    const fctx = px.fresh.getContext('2d')
-    fctx.fillStyle = '#000'
-    fctx.fillRect(0, 0, w, h)
-    const sig = inSigRef.current
-    if (sig) drawSignal(fctx, sig, 0, 0, w, h, DUMMY_HIST, 0, DUMMY_HIST.length, penInRef.current)
-
-    px.ringIdx = (px.ringIdx + 1) % RING
-    const rctx = px.ring[px.ringIdx].getContext('2d')
-    rctx.clearRect(0, 0, w, h)
-    rctx.drawImage(px.fresh, 0, 0)
-    const ringAt = (delay) => px.ring[(px.ringIdx - Math.min(RING - 1, Math.max(0, delay)) + RING * 2) % RING]
-
-    // ---- 2. live: slitscan time displacement across the ring ----
-    const slitVal = readCv(sltInRef.current, slitRef.current) / 100
-    const lctx = px.live.getContext('2d')
-    lctx.fillStyle = '#000'
-    lctx.fillRect(0, 0, w, h)
-    if (slitVal < 0.02) {
-      lctx.drawImage(px.fresh, 0, 0)
-    } else {
-      const nBands = Math.max(4, Math.round(4 + (bandsRef.current / 100) * 60))
-      const depth = slitVal * (RING - 1)
-      if (axisRef.current) {
-        const bw = w / nBands
-        for (let b = 0; b < nBands; b++) {
-          const delay = Math.round((b / Math.max(1, nBands - 1)) * depth)
-          const x = Math.floor(b * bw), ww = Math.ceil(bw)
-          lctx.drawImage(ringAt(delay), x, 0, ww, h, x, 0, ww, h)
-        }
-      } else {
-        const bh = h / nBands
-        for (let b = 0; b < nBands; b++) {
-          const delay = Math.round((b / Math.max(1, nBands - 1)) * depth)
-          const y = Math.floor(b * bh), hh = Math.ceil(bh)
-          lctx.drawImage(ringAt(delay), 0, y, w, hh, 0, y, w, hh)
-        }
-      }
-    }
-
-    // ---- 3. acc: vidicon persistence + repeater echo generations ----
-    const prev = px.accA, next = px.accB
-    const nctx = next.getContext('2d')
-    nctx.fillStyle = '#000'
-    nctx.fillRect(0, 0, w, h)
-    nctx.globalAlpha = (trailRef.current / 100) * 0.97
-    // Spin: rotation inside the persistence loop — with trail up this is true
-    // howl-around (each generation inherits the accumulated rotation)
-    const spinRad = (spinRef.current / 100) * 0.05
-    if (spinRad !== 0) {
-      nctx.save()
-      nctx.translate(w / 2, h / 2)
-      nctx.rotate(spinRad)
-      nctx.translate(-w / 2, -h / 2)
-      nctx.drawImage(prev, 0, 0)
-      nctx.restore()
-    } else {
-      nctx.drawImage(prev, 0, 0)
-    }
-    nctx.globalAlpha = 1
-    nctx.drawImage(px.live, 0, 0)
-    // Repeater chain: each relay hop is softer and dimmer (gCO lighter so
-    // overlapping generations bloom like stacked broadcast signals)
-    const gens = Math.round((echoRef.current / 100) * 6)
-    if (gens > 0) {
-      const hop = 2 + Math.round((spaceRef.current / 100) * 12)
-      const g0 = fadeRef.current / 100
-      nctx.globalCompositeOperation = 'lighter'
-      for (let g = 1; g <= gens; g++) {
-        const alpha = Math.pow(g0, g) * 0.55
-        if (alpha < 0.02) break
-        nctx.globalAlpha = alpha
-        nctx.filter = ECHO_FILTERS[g]
-        nctx.drawImage(ringAt(g * hop), 0, 0)
-      }
-      nctx.filter = 'none'
-      nctx.globalCompositeOperation = 'source-over'
-      nctx.globalAlpha = 1
-    }
-    px.accA = next; px.accB = prev
-
-    // ---- 4. hack chain: roll → skew(+tear) → wobbulator → split → vhs → crt ----
-    const t = timeRef.current
-    const skewVal = readCv(skwInRef.current, skewRef.current) / 100
-    const splitVal = readCv(splInRef.current, splitRef.current) / 100
-    const wobVal = readCv(wobInRef.current, wobRef.current) / 100
-    const vhsVal = vhsRef.current / 100
-    const crtVal = crtRef.current / 100
-    const tearing = t < tearUntilRef.current
-
-    // v-roll: acc → hackA (wrap-scroll)
-    const hctx = px.hackA.getContext('2d')
-    hctx.fillStyle = '#000'
-    hctx.fillRect(0, 0, w, h)
-    const rollY = Math.round(rollPosRef.current * h)
-    if (rollY === 0) {
-      hctx.drawImage(next, 0, 0)
-    } else {
-      hctx.drawImage(next, 0, rollY - h)
-      hctx.drawImage(next, 0, rollY)
-    }
-
-    // h-skew + tear: hackA → hackB, horizontal bands
-    const bctx = px.hackB.getContext('2d')
-    bctx.fillStyle = '#000'
-    bctx.fillRect(0, 0, w, h)
-    const doSkew = skewVal > 0.02 || tearing
-    if (!doSkew) {
-      bctx.drawImage(px.hackA, 0, 0)
-    } else {
-      const bh = h / SKEW_BANDS
-      let seed = tearSeedRef.current
-      const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
-      for (let b = 0; b < SKEW_BANDS; b++) {
-        const y = Math.floor(b * bh), hh = Math.ceil(bh)
-        let dx = Math.sin(b * 0.7 + t * 2.2) * skewVal * w * 0.06
-        if (tearing && rand() > 0.72) dx += (rand() - 0.5) * w * 0.3
-        bctx.drawImage(px.hackA, 0, y, w, hh, dx, y, w, hh)
-      }
-    }
-
-    // wobbulator: hackB → hackA (reused), vertical strips y-displaced —
-    // Paik's scanline wave, orthogonal to skew
-    const wctx = px.hackA.getContext('2d')
-    wctx.fillStyle = '#000'
-    wctx.fillRect(0, 0, w, h)
-    if (wobVal < 0.02) {
-      wctx.drawImage(px.hackB, 0, 0)
-    } else {
-      const bw = w / WOB_BANDS
-      for (let c = 0; c < WOB_BANDS; c++) {
-        const x = Math.floor(c * bw), ww = Math.ceil(bw)
-        const dy = Math.sin(c * 0.8 + t * 1.9) * wobVal * h * 0.06
-        wctx.drawImage(px.hackB, x, 0, ww, h, x, dy, ww, h)
-      }
-    }
-
-    // base + chroma split (ghosts read the fully-hacked image)
-    ctx.fillStyle = '#000'
+    ctx.fillStyle = enabledRef.current ? '#000' : 'rgba(8,8,8,1)' // inks: canvas
     ctx.fillRect(0, 0, w, h)
-    ctx.drawImage(px.hackA, 0, 0)
-    if (splitVal >= 0.02) {
-      const off = splitVal * w * 0.02 + (tearing ? 2 : 0)
-      ctx.globalCompositeOperation = 'lighter'
-      ctx.globalAlpha = 0.35
-      ctx.filter = 'hue-rotate(120deg)'
-      ctx.drawImage(px.hackA, off, 0)
-      ctx.filter = 'hue-rotate(240deg)'
-      ctx.drawImage(px.hackA, -off, 0)
-      ctx.filter = 'none'
-      ctx.globalCompositeOperation = 'source-over'
-      ctx.globalAlpha = 1
-    }
-
-    // vhs: tracking band at the bottom + random dropout streaks
-    if (vhsVal >= 0.02) {
-      const bandH = Math.max(2, Math.round(h * 0.07 * vhsVal))
-      const jitter = (Math.random() - 0.5) * w * 0.12 * vhsVal
-      ctx.drawImage(px.hackA, 0, h - bandH, w, bandH, jitter, h - bandH, w, bandH)
-      const streaks = Math.round(vhsVal * 5 * Math.random())
-      ctx.fillStyle = 'rgba(255,255,255,0.5)'
-      for (let s = 0; s < streaks; s++) {
-        ctx.fillRect(Math.random() * w * 0.7, Math.random() * h, w * (0.05 + Math.random() * 0.25), 1 + Math.random())
-      }
-    }
-
-    // crt dress: scanlines + vignette (both cached at resize)
-    if (crtVal >= 0.02) {
-      ctx.globalAlpha = crtVal * 0.35
-      ctx.drawImage(px.scan, 0, 0)
-      ctx.globalAlpha = crtVal * 0.7
-      ctx.drawImage(px.vig, 0, 0)
-      ctx.globalAlpha = 1
-    }
+    if (enabledRef.current && outRef.current) drawRaster(ctx, outRef.current, 0, 0, w, h)
   })
 
   return <SlitEchoPanel canvasRef={canvasRef} trail={trail} echo={echo} space={space} fade={fade} slit={slit} bands={bands} axis={axis} skew={skew} roll={roll} split={split} wob={wob} spin={spin} crt={crt} vhs={vhs} enabled={enabled} onToggle={() => setEnabled(!enabled)} id={id}
     onTrail={setTrail} onEcho={setEcho} onSpace={setSpace} onFade={setFade} onSlit={setSlit} onBands={setBands} onAxis={setAxis} onSkew={setSkew} onRoll={setRoll} onSplit={setSplit} onWob={setWob} onSpin={setSpin} onCrt={setCrt} onVhs={setVhs}
-    inConn={cp.has('in')} inRef={inSigRef} penConn={cp.has('pen')} penRef={penInRef} trigConn={cp.has('trig')} trigRef={trigInRef} sltConn={cp.has('slt')} sltRef={sltInRef} skwConn={cp.has('skw')} skwRef={skwInRef} rllConn={cp.has('rll')} rllRef={rllInRef} splConn={cp.has('spl')} splRef={splInRef} wobConn={cp.has('wob')} wobRef={wobInRef} />
+    inConn={cp.has('in')} inRef={inSigRef} outRef={outRef} penConn={cp.has('pen')} penRef={penInRef} trigConn={cp.has('trig')} trigRef={trigInRef} sltConn={cp.has('slt')} sltRef={sltInRef} skwConn={cp.has('skw')} skwRef={skwInRef} rllConn={cp.has('rll')} rllRef={rllInRef} splConn={cp.has('spl')} splRef={splInRef} wobConn={cp.has('wob')} wobRef={wobInRef} />
 }

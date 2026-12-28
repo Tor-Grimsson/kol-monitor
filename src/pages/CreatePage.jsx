@@ -1,51 +1,47 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom'
-import { StudioCreate, StudioCreateAction } from '@kolkrabbi/kol-shell'
-import { Button, Slider } from '@kolkrabbi/kol-component'
+import { Button, ControlGroup, ControlSlider, EditorShell, Input, LabeledControl, LabeledControlSection, MODULE_DRAG, Rail, RailHeader } from '@kolkrabbi/kol-component'
 import { MODULE_DEFS } from '../modules/registry'
+import { SIDE_WORDS, sideOf } from '../modules/sides.js'
+import { RailModules } from '../chassis/Rails.jsx'
+import { ToolRail } from '@kolkrabbi/kol-shell'
+import { useRailsOpen } from '../chassis/useRailsOpen.js'
 import RackViewport from '../rack/RackViewport.jsx'
+import ModuleSearch, { findCompatibleRow } from '../rack/ModuleSearch.jsx'
 import usePersistedState from '../hooks/usePersistedState'
 import { useRack } from '../hooks/useRackContext.jsx'
+import { findFreeOffset } from '../hooks/useRackState.js'
 import { usePatchRouting } from '../hooks/usePatchRouting.jsx'
-import { useShipped } from './shipped'
+import { useModuleRegistry } from '../hooks/useModuleRegistry.jsx'
+import { toggleTransport } from '../hooks/transport.js'
+
+/* the last arrival's key, kept for the page's life: a reload starts the case again, as the rack itself does */
+let arrivalKey = null
 
 /**
- * CreatePage — `/create` ON `StudioCreate` (user 2026-10-24: *"same issue wrong everything in create"* · *"WHY DID THE
- * PAGEHEADER CHANGE"*). Monitor's own page was the SOURCE `StudioCreate` was read off, and it kept running its own copy
- * — the mono masthead, the old catalog cards and rows, its own grids — so it drifted from studio-hub on every one. The
- * page is kol-shell's now, as studio-hub's is: the display masthead (editable, the pencil in the filter row), the one
- * filter row with CASE ⇄ MODULES, the `app` part card and row with Insert, the rack's own viewport on the whole-page
- * dot grid through the `canvas` seam, the bottom bar with the zoom readout. What stays Monitor's is the MODEL — the
- * rack store, the rows and HP, drag-to-place, `?insert=` — and the three bar actions: Rows, HP, Case preview. The
- * old page and its two dialogs are in `_tmp/2026-10-24-create-on-studiocreate/`.
+ * CreatePage — `/create` in KOL's chassis (plan 22, 3.3), the same frame as the rack and the field: the case being built
+ * is the canvas, the module catalog the left Rail, the case's own settings (its name, HP, rows, zoom, Open in Rack) the
+ * right Rail, the tools the dock. The rack store, the rows and HP, the arrival reset and `?insert=` are as they were on
+ * `StudioCreate`.
  */
-
-const MODULE_FILTER_GROUPS = [
-  { label: 'Category', key: 'category', values: ['control', 'math', 'generators', 'display', 'utility'], exclusive: true },
-  { label: 'Size', key: 'u_label', values: ['1U', '3U'], exclusive: true },
-]
-
 export default function CreatePage() {
   const navigate = useNavigate()
   const [caseName, setCaseName] = usePersistedState('caseName', 'Untitled')
   const [caseDescription, setCaseDescription] = usePersistedState('caseDescription', 'Design a new case')
-  const [page, setPage] = useState('case')
-  const [rowsOpen, setRowsOpen] = useState(false)
-  const [hpOpen, setHpOpen] = useState(false)
+  const { left, right } = useRailsOpen()
   const [showCase, setShowCase] = useState(true)
-  const [draggingModule, setDraggingModule] = useState(null)
-  const [dragPos, setDragPos] = useState({ x: 0, y: 0 })
-  const justDraggedRef = useRef(false)
+  const [showSearch, setShowSearch] = useState(false)
 
-  /* THE ZOOM IS THE VIEWPORT'S (RackViewport's keys, wheel and pinch write it): the page's readout reads it back through
+  /* THE ZOOM IS THE VIEWPORT'S (RackViewport's keys, wheel and pinch write it): the Rail's readout reads it back through
      `onZoomChange` and writes it through `zoomSetterRef` — one store */
-  const [view, setView] = useState({ zoom: 1, x: 0, y: 0 })
+  const [zoom, setZoom] = useState(1)
   const zoomSetterRef = useRef(null)
-  const onViewChange = (next) => { setView(next); zoomSetterRef.current?.(next.zoom) }
-  const onZoomChange = useCallback((z) => setView((v) => (v.zoom === z ? v : { ...v, zoom: z })), [])
+  const onZoomChange = useCallback((z) => setZoom(z), [])
+  const zoomTo = (z) => zoomSetterRef.current?.(Math.min(2, Math.max(0.1, z)))
 
   const rack = useRack()
   const routing = usePatchRouting()
+  const { modulesRef } = useModuleRegistry()
   const [searchParams] = useSearchParams()
   const location = useLocation()
   /* Runs per ARRIVAL (location.key), not per mount: Create tapped in the rail while already on Create is a new key on
@@ -53,144 +49,123 @@ export default function CreatePage() {
      keeps the case (a module's page → Back, 2026-09-02). `from=rack` / `from=create` / `insert=` keep it too. */
   useLayoutEffect(() => {
     const from = searchParams.get('from')
-    let returning = false
-    try { returning = sessionStorage.getItem('create-key') === location.key; sessionStorage.setItem('create-key', location.key) } catch { /* storage blocked */ }
+    const returning = arrivalKey === location.key
+    arrivalKey = location.key
     if (!returning && from !== 'rack' && from !== 'create' && !searchParams.get('insert')) {
-      rack.resetRack()
+      rack.resetRack(searchParams.get('side') === 'raster' ? 'raster' : 'math') // `?side=`: Home's two ways to start (plan 28, 6.2)
       routing.loadPatch([])
-      setPage('case') // eslint-disable-line react-hooks/set-state-in-effect -- a new arrival resets the page with the case, same commit
+      setShowCase(true) // a new arrival shows the case, same commit
     }
   }, [location.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const rows = rack.rows
 
-  /* place it, then SHOW you where it went */
-  const addModule = (type) => {
-    const def = MODULE_DEFS[type]
-    if (!def) return
-    const targetHeight = def.u === 1 ? '1u' : '3u'
-    const row = rows.find(r => r.height === targetHeight)
-    if (row) rack.addModule(type, row.id)
-    setPage('case')
-  }
-
   /* `/create?insert=<type>` — the module page's INSERT (2026-09-02): add it once, then clean the URL so a reload does not add it again */
-  const insertDone = useRef(false)
+  const insertDone = useRef(false), pendingInsert = useRef(null)
+  const roomFor = (type) => { const def = MODULE_DEFS[type]; return def && rows.find((r) => r.height === (def.u === 1 ? '1u' : '3u') && findFreeOffset(r.modules, def.hp, rack.caseHp) !== null) }
   useEffect(() => {
     const type = searchParams.get('insert')
     if (!type || insertDone.current) return
     insertDone.current = true
-    addModule(type)
+    const row = roomFor(type)
+    if (row) rack.addModule(type, row.id)
+    /* no row has room (a docs page opened fresh still holds the full default rack): an empty case of the module's
+       side, and the module goes in once its rows are there */
+    else if (MODULE_DEFS[type]) { rack.resetRack(sideOf(type) === 'raster' ? 'raster' : 'math'); routing.loadPatch([]); pendingInsert.current = type }
     navigate('/create?from=create', { replace: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const type = pendingInsert.current, row = type && roomFor(type)
+    if (row) { pendingInsert.current = null; rack.addModule(type, row.id) }
+  }, [rows]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* drag-to-place: 8px threshold, the view flips to the case mid-drag, a ghost under the pointer; a finger on the list
-     scrolls it — INSERT is the touch action (2026-09-02) */
-  const handleModuleDragStart = (type, e) => {
-    if (e.pointerType === 'touch') return
-    const startX = e.clientX
-    const startY = e.clientY
-    let started = false
-    const onMove = (me) => {
-      if (!started && Math.abs(me.clientX - startX) + Math.abs(me.clientY - startY) > 8) {
-        started = true
-        setDraggingModule(type)
-        setPage('case')
-      }
-      if (started) setDragPos({ x: me.clientX, y: me.clientY })
-    }
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      if (started) {
-        justDraggedRef.current = true
-        addModule(type)
-        setDraggingModule(null)
-        requestAnimationFrame(() => { justDraggedRef.current = false })
-      }
-    }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-  }
+  /* Cmd+K: Add module, as on the rack */
+  useEffect(() => {
+    const onKey = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); setShowSearch((v) => !v) } }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
+  const deleteModule = useCallback((id) => { routing.removeModuleConnections(id); rack.deleteModule(id) }, [routing.removeModuleConnections, rack.deleteModule]) // eslint-disable-line react-hooks/exhaustive-deps -- as it stood before plan 24: rack, routing not listed
   const totalModules = rows.reduce((s, r) => s + r.modules.length, 0)
 
-  /* THE PARTS ARE THE ONE CARD (user 2026-10-24: every card the same fields and icons — there is no part card): the
-   * module definitions as the Library's files, with their verbs; Insert is StudioCreate's; a click opens the page.
-   * `src` is the module type (a duplicated file keeps its origin's) */
-  const { modules, card } = useShipped()
-  const partCard = (f) => { const c = card(f); return { ...c, onClick: () => { if (justDraggedRef.current) return; navigate(`/library/module/${f.src}`, { state: { from: 'create' } }) } } }
-
-  /* the controls ABOVE the case, each shown by one of the bar's actions — studio-hub's row controls, and the HP slider */
-  const caseControls = (rowsOpen || hpOpen) ? (
-    <div className="flex flex-col gap-6 pb-6">
-      {rowsOpen && (
-        <div className="flex items-start justify-between gap-6">
-          <div className="flex items-center gap-2">
-            <Button size="sm" tone="grey" onClick={() => rack.addRow('1u')}>Add 1U row</Button>
-            <Button size="sm" tone="grey" onClick={() => rack.addRow('3u')}>Add 3U row</Button>
-          </div>
-          <div className="flex flex-col items-end gap-2">
-            {rows.map((r, i) => (
-              <Button key={r.id} size="sm" tone="grey" iconRight="trash" onClick={() => rack.removeRow(r.id)}>{`Row ${i + 1}, ${r.height.toUpperCase()}`}</Button>
-            ))}
-          </div>
-        </div>
-      )}
-      {hpOpen && (
-        <div className="flex items-center justify-between gap-4">
-          <div style={{ width: 400 }}>
-            {/* HP is the rack's — the DS slider draws the readout */}
-            <Slider min={40} max={200} step={2} value={rack.caseHp} onChange={rack.setCaseHp} readout="value" formatValue={(v) => `${v}HP`} aria-label="Case HP" className="w-full" />
-          </div>
-        </div>
-      )}
-    </div>
-  ) : null
+  const tools = [
+    { id: 'run', icon: 'play', label: 'Run or stop', kbd: 'Space', onClick: () => toggleTransport(routing.connectionsRef.current, modulesRef) },
+    { divider: true },
+    { id: 'case', icon: 'grid', label: 'Case preview', lit: showCase, onClick: () => setShowCase((v) => !v) },
+    { divider: true },
+    { id: 'add', icon: 'search', label: 'Search modules…', kbd: '⌘K', onClick: () => setShowSearch(true) },
+  ]
 
   return (
-    <>
-      <StudioCreate
-        header={{ title: caseName, subtitle: caseDescription, onTitleChange: setCaseName, onSubtitleChange: setCaseDescription }}
-        parts={modules}
-        partGroups={MODULE_FILTER_GROUPS}
-        toCard={partCard}
-        onPlace={(f) => addModule(f.src)}
-        onPartPointerDown={(f, e) => handleModuleDragStart(f.src, e)}
-        labels={{ case: 'CASE', parts: 'MODULES', partsTitle: 'All Modules', caseTitle: 'Case' }}
-        caseCount={totalModules}
-        showCase={showCase}
-        page={page}
-        onPageChange={setPage}
-        view={view}
-        onViewChange={onViewChange}
-        caseControls={caseControls}
-        caseActions={(
-          <>
-            <StudioCreateAction icon="row" label="Rows" pressed={rowsOpen} onClick={() => setRowsOpen((v) => !v)} />
-            <StudioCreateAction icon="panel-left" label="HP" pressed={hpOpen} onClick={() => setHpOpen((v) => !v)} />
-            <StudioCreateAction icon="grid" label="Case preview" pressed={showCase} onClick={() => setShowCase((v) => !v)} />
-          </>
-        )}
-        caseLink={{ label: 'Open in Rack', onClick: () => navigate('/rack') }}
-        /* the rack's own viewport (snap keys, cables, the workbench) on the page's grid — the canvas seam */
-        canvas={({ gridRef }) => (
-          <RackViewport
-            gridRef={gridRef}
-            style={{ flex: 1, margin: '0 calc(var(--kol-shell-page-pad) * -1)', overflow: 'visible' }}
-            editMode={false}
-            onZoomChange={onZoomChange}
-            zoomSetterRef={zoomSetterRef}
+    /* the docked shell is `h-full`: this box gives it the viewport's height */
+    <div className="h-dvh">
+      <EditorShell docked canvasBg="var(--kol-surface-primary)"
+        toolbar={<ToolRail tools={tools} />}
+        left={left && (
+          <RailModules
+            side={rack.side}
+            draggable
+            modules={rack.workbench}
+            rows={rows}
+            caseHp={rack.caseHp}
+            onSetCaseHp={rack.setCaseHp}
+            onAddModule={rack.addModule}
+            onReturn={rack.returnFromWorkbench}
+            onPark={rack.sendToWorkbench}
+            onDelete={deleteModule}
+            onAddRow={rack.addRow}
+            onRemoveRow={rack.removeRow}
+            onSetRowHeight={rack.setRowHeight}
           />
         )}
-      />
-
-      {draggingModule && (
-        <div className="fixed z-50 pointer-events-none" style={{ left: dragPos.x + 12, top: dragPos.y - 12 }}>
-          <span className="kol-helper-14 text-fg-96 bg-fg-08 px-3 py-1 rounded" style={{ whiteSpace: 'nowrap' }}>
-            {MODULE_DEFS[draggingModule]?.label}
-          </span>
-        </div>
-      )}
-    </>
+        right={right && (
+          <Rail mode="docked" side="right" aria-label="Case" header={<RailHeader docked title="Case" subtitle={totalModules} />}>
+            <LabeledControlSection variant="editor">
+              <Input text value={caseName} onChange={(e) => setCaseName(e.target.value)} suffix={SIDE_WORDS[rack.side]} aria-label="Name" />
+              <Input text value={caseDescription} onChange={(e) => setCaseDescription(e.target.value)} aria-label="Description" />
+              <Button variant="primary" size="xs" onClick={() => navigate('/rack')}>Open in Rack</Button>
+            </LabeledControlSection>
+            <LabeledControlSection variant="editor" label="HP" collapsible>
+              {/* HP is the rack's — the KOL group draws the readout */}
+              <ControlGroup min={40} max={200} step={2} value={rack.caseHp} onChange={rack.setCaseHp} readout="text" formatValue={(v) => `${v}HP`} aria-label="Case HP" className="w-full"><ControlSlider /></ControlGroup>
+            </LabeledControlSection>
+            <LabeledControlSection variant="editor" label="Rows" collapsible>
+              <div className="flex gap-2">
+                <Button size="xs" variant="primary" onClick={() => rack.addRow('1u')}>Add 1U row</Button>
+                <Button size="xs" variant="primary" onClick={() => rack.addRow('3u')}>Add 3U row</Button>
+              </div>
+              {rows.map((r, i) => (
+                <Button key={r.id} size="xs" variant="primary" iconRight="trash" className="self-start" onClick={() => rack.removeRow(r.id)}>{`Row ${i + 1}, ${r.height.toUpperCase()}`}</Button>
+              ))}
+            </LabeledControlSection>
+            {/* the rack's own zoom row (kol-component `RailRack`), at the viewport's limits */}
+            <LabeledControlSection variant="editor" label="View">
+              <LabeledControl horizontal label="Zoom">
+                <Button size="xs" iconOnly="minus" aria-label="Zoom out" onClick={() => zoomTo(zoom - 0.1)} />
+                <Input size="xs" value={String(Math.round(zoom * 100))} suffix="%" inputMode="numeric" aria-label="Zoom" className="min-w-0 flex-1"
+                  onCommit={(v) => { const n = parseInt(v, 10); if (!isNaN(n)) zoomTo(n / 100) }} />
+                <Button size="xs" iconOnly="plus" aria-label="Zoom in" onClick={() => zoomTo(zoom + 0.1)} />
+              </LabeledControl>
+            </LabeledControlSection>
+          </Rail>
+        )}
+      >
+        {/* the rack's own ground. The transform makes this box the frame the viewport's fixed parts (the fps readout)
+            hang on */}
+          {/* a Library row dragged from the left Rail lands in the first row with room, as its Add does */}
+          <div data-create-stage className="relative flex h-full overflow-hidden" style={{ transform: 'translateZ(0)' }}
+            onDragOver={(e) => { if (e.dataTransfer.types.includes(MODULE_DRAG)) e.preventDefault() }}
+            onDrop={(e) => {
+              const type = e.dataTransfer.getData(MODULE_DRAG); const def = MODULE_DEFS[type]
+              if (!def) return
+              e.preventDefault()
+              const row = findCompatibleRow(rows, { id: type, ...def }, rack.caseHp)
+              if (row) rack.addModule(type, row.id)
+            }}>
+            {showCase && <RackViewport editMode={false} onZoomChange={onZoomChange} zoomSetterRef={zoomSetterRef} />}
+          </div>
+        <ModuleSearch side={rack.side} open={showSearch} onClose={() => setShowSearch(false)} rows={rows} capacity={rack.caseHp} onAdd={rack.addModule} />
+      </EditorShell>
+    </div>
   )
 }

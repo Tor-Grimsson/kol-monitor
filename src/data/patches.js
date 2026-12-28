@@ -10,6 +10,7 @@ const UTIL_ROW = { height: '1u', modules: [
 export const patches = {
   // Default connections loaded on startup
   ref: {
+    description: 'The startup rack\'s own cables: a Gen 3D on a joystick, Gen Hifi through Dither into the Console, the Reverb on a send',
     connections: [
       { fromModuleId: 'con1', fromPort: 'snd1', toModuleId: 'verb1', toPort: 'in' },
       { fromModuleId: 'verb1', fromPort: 'out', toModuleId: 'con1', toPort: 'rtn1' },
@@ -30,9 +31,11 @@ export const patches = {
     console: [{ id: 'con1', muteA: false, muteB: true, muteC: true, muteD: true, masterOn: true, send1On: true, send2On: true }],
   },
 
-  empty: { rows: [{ height: '1u', modules: [...UTIL_ROW.modules] }, { height: '3u', modules: [] }, { height: '3u', modules: [] }], connections: [] },
+  empty: {
+    description: 'An empty case with the utility row', rows: [{ height: '1u', modules: [...UTIL_ROW.modules] }, { height: '3u', modules: [] }, { height: '3u', modules: [] }], connections: [] },
 
   init: {
+    description: 'One of nearly every module, unpatched, to try things on',
     rows: [
       { height: '1u', modules: [
         ...UTIL_ROW.modules,
@@ -88,6 +91,7 @@ export const patches = {
   // Logic also drives freq/density so shapes react to the pattern
   // Maths slews the logic output so transitions are smooth, not hard cuts
   'morph': {
+    description: 'Two LineGens switched and blended by logic and a Maths curve',
     rows: [
       { height: '1u', modules: [
         ...UTIL_ROW.modules,
@@ -141,6 +145,7 @@ export const patches = {
   // Envelope pulses the transform scale on each beat
   // Visual: 2D pattern leaves ghost trails that rotate and breathe
   'trail-spin': {
+    description: 'A LineGen through Delay and Transform, spun and scaled by two LFOs and an envelope',
     rows: [
       UTIL_ROW,
       { height: '3u', modules: [
@@ -181,6 +186,7 @@ export const patches = {
   // Slow morphing sine wave — LFO modulates waveform frequency over time
   // Visual: a single waveform line that slowly stretches and compresses
   'morph-wave': {
+    description: 'An LFO sweeping a Waveform\'s frequency',
     rows: [
       UTIL_ROW,
       { height: '3u', modules: [
@@ -198,6 +204,7 @@ export const patches = {
   // Sequenced melody — clock advances steps, each step sets a different waveform frequency
   // Visual: waveform jumps between frequencies in a pattern, like a visual melody
   'melody': {
+    description: 'A sequencer stepping a Waveform\'s frequency through Maths',
     rows: [
       UTIL_ROW,
       { height: '3u', modules: [
@@ -222,6 +229,7 @@ export const patches = {
   // Breathing cube — slow LFO modulates scale, gentle rotation
   // Visual: wireframe cube slowly grows and shrinks, tumbling
   'breathing': {
+    description: 'A Gen 3D shape swelling and shrinking on a slow LFO',
     rows: [
       UTIL_ROW,
       { height: '3u', modules: [
@@ -241,6 +249,7 @@ export const patches = {
   // Pendulum — triangle LFO drives single rotation axis, back and forth
   // Visual: wireframe swinging like a pendulum
   'pendulum': {
+    description: 'A Gen 3D shape swinging on one axis',
     rows: [
       UTIL_ROW,
       { height: '3u', modules: [
@@ -258,6 +267,7 @@ export const patches = {
   // Kraftwerk — clocked envelope drives rotation speed, thick pen
   // Visual: mechanical rotating wireframe with weight and momentum
   'kraftwerk': {
+    description: 'A Gen 3D shape pulsed by a clocked envelope',
     rows: [
       UTIL_ROW,
       { height: '3u', modules: [
@@ -282,6 +292,7 @@ export const patches = {
   // Sequenced geometry — each step rotates wireframe to a different angle
   // Visual: wireframe snaps between quantized orientations on each beat
   'seq-geo': {
+    description: 'A sequencer, quantized, stepping a Gen 3D shape\'s rotation',
     rows: [
       { height: '1u', modules: [...UTIL_ROW.modules, { type: 'quantizer', id: 'qt' }] },
       { height: '3u', modules: [
@@ -305,6 +316,7 @@ export const patches = {
   // Smooth color cycle — LFO through scale/offset creates phase-shifted RGB
   // Visual: smoothly cycling through the color spectrum
   'color-cycle': {
+    description: 'An LFO, split and offset three ways, cycling the RGB oscillator',
     rows: [
       { height: '1u', modules: [...UTIL_ROW.modules, { type: 'mult', id: 'mult' }, { type: 'scaleOfs', id: 'scl' }, { type: 'attenuator', id: 'att' }] },
       { height: '3u', modules: [
@@ -327,6 +339,7 @@ export const patches = {
   // Stepped color — sequencer drives RGB through maths slew for smooth transitions
   // Visual: color changes in smooth steps, like a palette cycling slowly
   'color-steps': {
+    description: 'A sequencer stepping the RGB oscillator through fixed colours',
     rows: [
       { height: '1u', modules: [...UTIL_ROW.modules, { type: 'mult', id: 'mult' }, { type: 'scaleOfs', id: 'scl' }] },
       { height: '3u', modules: [
@@ -352,6 +365,7 @@ export const patches = {
   // S&H color — noise sampled on clock creates random held colors
   // Visual: color jumps to random value on each beat, holds until next
   'sh-color': {
+    description: 'Three sampled noises picking a new colour on every clock',
     rows: [
       { height: '1u', modules: [...UTIL_ROW.modules,
         { type: 'noise', id: 'n1' },
@@ -384,6 +398,7 @@ export const patches = {
   // Color matrix — LFO/ramp/noise routed through SMX3, mixed, then dithered
   // Visual: radial dithered field driven by layered modulation sources
   'matrix': {
+    description: 'Ramp, noise and an LFO through the Matrix, dithered',
     rows: [
       { height: '1u', modules: [
         { type: 'power', id: 'pwr1', offset: 0 },
@@ -422,6 +437,7 @@ export const patches = {
   // Gate pattern — clock divider + logic creates compound rhythms
   // Visual: envelope triggered by logic pattern, scope shows the rhythm
   'rhythm': {
+    description: 'Clock divisions through logic, firing an envelope',
     rows: [
       { height: '1u', modules: [...UTIL_ROW.modules, { type: 'logic', id: 'log' }] },
       { height: '3u', modules: [
@@ -444,6 +460,7 @@ export const patches = {
   // VCA pulse — envelope controls LFO amplitude through VCA
   // Visual: scope trace that pulses in size with the rhythm
   'vca-pulse': {
+    description: 'An LFO gated by a clocked envelope in the VCA',
     rows: [
       { height: '1u', modules: [...UTIL_ROW.modules,
         { type: 'vca', id: 'vca' },
@@ -469,6 +486,7 @@ export const patches = {
   // Ring mod metallic — two signals multiplied create complex tones
   // Visual: scope shows interference pattern between two frequencies
   'metallic': {
+    description: 'Two LFOs multiplied in the Ring Mod',
     rows: [
       { height: '1u', modules: [...UTIL_ROW.modules, { type: 'ringMod', id: 'ring' }] },
       { height: '3u', modules: [
@@ -488,6 +506,7 @@ export const patches = {
   // Echo trail — LFO through delay with high feedback
   // Visual: scope trace with repeating echoes that decay over time
   'echo-trail': {
+    description: 'An LFO and its delayed copy on one monitor',
     rows: [
       UTIL_ROW,
       { height: '3u', modules: [
@@ -506,6 +525,7 @@ export const patches = {
   // Wash — noise through reverb creates ambient drift
   // Visual: smooth drifting color from reverb-smeared noise
   'wash': {
+    description: 'Noise smoothed by the Reverb into slow colour',
     rows: [
       { height: '1u', modules: [...UTIL_ROW.modules, { type: 'noise', id: 'noise' }, { type: 'reverb', id: 'verb' }] },
       { height: '3u', modules: [
@@ -525,6 +545,7 @@ export const patches = {
   // Solarize — waveshaper fold creates psychedelic gradient inversion
   // Visual: ramp folded into complex waveform, changing over time
   'solarize': {
+    description: 'A ramp folded by the Waveshaper, the fold moved by an LFO',
     rows: [
       { height: '1u', modules: [...UTIL_ROW.modules, { type: 'ramp', id: 'ramp' }] },
       { height: '3u', modules: [
@@ -544,6 +565,7 @@ export const patches = {
   // Staircase — noise sampled into steps, quantized
   // Visual: scope shows a random staircase pattern that changes per beat
   'staircase': {
+    description: 'Noise sampled on the clock and quantized into steps',
     rows: [
       { height: '1u', modules: [...UTIL_ROW.modules, { type: 'noise', id: 'noise' }, { type: 'sampleHold', id: 'sh' }, { type: 'quantizer', id: 'qt' }] },
       { height: '3u', modules: [
@@ -565,6 +587,7 @@ export const patches = {
   // Wire + color — wireframe shape on colored background
   // Visual: rotating wireframe overlaid on slowly changing color field
   'wire-color': {
+    description: 'A Gen 3D shape coloured by the RGB oscillator through the Pen',
     rows: [
       UTIL_ROW,
       { height: '3u', modules: [
@@ -588,6 +611,7 @@ export const patches = {
   // Clock → rhythm → envelope → VCA → seq → slew → waveshaper → SMX3 → output
   // Visual: complex evolving color driven by shaped rhythmic sequence
   'system': {
+    description: 'Clock, envelope, sequencer and Maths driving a Gen 3D shape and the Matrix at once',
     rows: [
       { height: '1u', modules: [...UTIL_ROW.modules, { type: 'vca', id: 'vca' }, { type: 'mult', id: 'mult' }] },
       { height: '3u', modules: [
@@ -641,12 +665,13 @@ export const patches = {
   // LFO slowly modulates wireframe rotation, clock drives sequencer for rhythmic changes
   // Pen controls line style, output displays the trippy feedback spiral
   '70s': {
+    description: 'A Gen 3D sphere through Magneto\'s tape echo',
     tags: ['analog'],
     rows: [
       UTIL_ROW,
       { height: '3u', modules: [
         { type: 'lfo', id: 'lfo', state: { rate: 15, shape: 'sin', depth: 60, offset: 50 } },
-        { type: 'wireframe', id: 'wire', state: { shape: 4, rx: 50, ry: 50, rz: 50, spd: 30, scl: 55, res: 50, fov: 50 } },
+        { type: 'wireframe', id: 'wire', state: { shape: 'sphere', rx: 50, ry: 50, rz: 50, spd: 30, scl: 55, res: 50, fov: 50 } },
         { type: 'magneto', id: 'mag', state: { mode: 'echo', dry: 15, wet: 85, speedPitch: 35, recLvl: 90, headLevels: [90, 75, 60, 40], headOn: [true, true, true, false], repeats: 45, lowCut: 25, crinkle: 20, wow: 15, spring: 10, tapeAge: 5, heads: 0, pan: 0, fbInf: false, fbPlay: true, fbPause: false } },
         { type: 'pen', id: 'pen', state: { thickness: 20, opacity: 80, fill: true } },
         { type: 'monitor', id: 'mon' },
@@ -868,8 +893,8 @@ export const patches = {
     ],
   },
 
-  // Wireframe cube through the Raster last-stop — video feedback in pixel space
-  // LFO spins the cube; feedback zoom smears trails outward
+  // Wireframe cube made a picture, then video feedback on it
+  // LFO spins the cube; Feedback leaves its trails
   'raster': {
     tags: ['showcase', 'raster', 'feedback'],
     description: 'Wireframe through pixel-space video feedback',
@@ -880,7 +905,9 @@ export const patches = {
         { type: 'lfo', id: 'lfo1' },
         { type: 'wireframe', id: 'wire1' },
         { type: 'pen', id: 'pen1' },
-        { type: 'raster', id: 'ras1', state: { mode: 'fb', amt: 55, res: 50, fade: 82 } },
+        { type: 'rasterize', id: 'ras1' },
+        { type: 'feedback', id: 'fb1', state: { decay: 10, mix: 96 } },
+        { type: 'output', id: 'out1' },
       ]},
     ],
     connections: [
@@ -888,6 +915,8 @@ export const patches = {
       { fromModuleId: 'lfo1', fromPort: 'out', toModuleId: 'wire1', toPort: 'rz' },
       { fromModuleId: 'wire1', fromPort: 'out', toModuleId: 'ras1', toPort: 'in' },
       { fromModuleId: 'pen1', fromPort: 'out', toModuleId: 'ras1', toPort: 'pen' },
+      { fromModuleId: 'ras1', fromPort: 'out', toModuleId: 'fb1', toPort: 'in' },
+      { fromModuleId: 'fb1', fromPort: 'out', toModuleId: 'out1', toPort: 'a' },
     ],
   },
 
@@ -1016,7 +1045,7 @@ export const patches = {
   // Visual: complex color field from three independent LFO sources
   'smx3': {
     tags: ['showcase', 'color', 'modulation'],
-    description: '3 LFOs mixed through SMX3 color matrix',
+    description: '3 LFOs mixed through the Matrix',
     rows: [
       UTIL_ROW,
       { height: '3u', modules: [
@@ -1141,5 +1170,113 @@ export const patches = {
       { fromModuleId: 'qvca', fromPort: 'out2', toModuleId: 'pen', toPort: 'op' },
     ],
     on: ['clk', 'env', 'gen', 'qvca', 'pen', 'mon'],
+  },
+
+  // --- RASTER PATCHES (plan 23, 5.1) ---
+
+  // A drawn line turned into a picture, then through four effects. The LFO moves the colour split.
+  'fx-chain': {
+    tags: ['showcase', 'raster', 'fx'],
+    description: 'A line made a picture, through RGB split, slitscan, posterize and analog TV',
+    rows: [
+      UTIL_ROW,
+      { height: '3u', modules: [
+        { type: 'lfo', id: 'lfo1', state: { rate: 18, depth: 70 } },
+        { type: 'lineGen', id: 'gen1', state: { shape: 'lissa', freq: 40, density: 55, speed: 35 } },
+        { type: 'pen', id: 'pen1', state: { thickness: 45, opacity: 95 } },
+        { type: 'rasterize', id: 'ras1' },
+        { type: 'fx', id: 'fx1', state: { u0: 'chromatic', s0k0: 14, s0k1: 4, u1: 'slitscan', s1k0: 45, s1k1: 24, s1k3: 55, u2: 'posterize', s2k0: 6, u3: 'analog', s3k0: 20, s3k1: 15, s3k4: 40, m1t: 's0k0', m1d: 60 } },
+        { type: 'output', id: 'out1' },
+      ]},
+    ],
+    connections: [
+      { fromModuleId: 'gen1', fromPort: 'out', toModuleId: 'ras1', toPort: 'in' },
+      { fromModuleId: 'pen1', fromPort: 'out', toModuleId: 'ras1', toPort: 'pen' },
+      { fromModuleId: 'ras1', fromPort: 'out', toModuleId: 'fx1', toPort: 'in' },
+      { fromModuleId: 'lfo1', fromPort: 'out', toModuleId: 'fx1', toPort: 'm1' },
+      { fromModuleId: 'fx1', fromPort: 'out', toModuleId: 'out1', toPort: 'a' },
+    ],
+  },
+
+  // The Generator's clouds into the Tape: four heads a quarter second apart, tinted, fed back on themselves.
+  'tape-loop': {
+    tags: ['showcase', 'raster', 'tape'],
+    description: 'Clouds and a wave into a four head tape loop, then graded',
+    rows: [
+      UTIL_ROW,
+      { height: '3u', modules: [
+        { type: 'lfo', id: 'lfo1', state: { rate: 8, depth: 60 } },
+        { type: 'rastergen', id: 'gen1', state: { e0: 'field', g0k0: 1, g0k1: 5, lv0: 80, e1: 'wave', g1k1: 3, lv1: 30 } },
+        { type: 'tape', id: 'tape1', state: { time: 100, repeats: 60, dry: 50, wet: 80, palette: 2, wow: 20, age: 15 } },
+        { type: 'color', id: 'col1', state: { sat: 130, con: 115 } },
+        { type: 'output', id: 'out1' },
+      ]},
+    ],
+    connections: [
+      { fromModuleId: 'gen1', fromPort: 'out', toModuleId: 'tape1', toPort: 'in' },
+      { fromModuleId: 'tape1', fromPort: 'out', toModuleId: 'col1', toPort: 'in' },
+      { fromModuleId: 'lfo1', fromPort: 'out', toModuleId: 'col1', toPort: 'hue' },
+      { fromModuleId: 'col1', fromPort: 'out', toModuleId: 'out1', toPort: 'a' },
+    ],
+  },
+
+  // Clouds pushed about by Displace, then sorted a little more each frame: the sort starts over every three seconds.
+  'pixel-sort': {
+    tags: ['showcase', 'raster', 'fx'],
+    description: 'Clouds through Displace and Pixel Sort, sorting a little more each frame',
+    rows: [
+      UTIL_ROW,
+      { height: '3u', modules: [
+        { type: 'rastergen', id: 'gen1', state: { e0: 'field', g0k0: 4, lv0: 100, hu0: 200, sa0: 60 } },
+        { type: 'fx', id: 'fx1', state: { u0: 'displace', s0k0: 8, s0k1: 2, s0k2: 30, s0k3: 5, s0k4: 20, u1: 'pixelsort', s1k0: 35, s1k1: 1, s1k2: 60, s1k3: 30 } },
+        { type: 'output', id: 'out1' },
+      ]},
+    ],
+    connections: [
+      { fromModuleId: 'gen1', fromPort: 'out', toModuleId: 'fx1', toPort: 'in' },
+      { fromModuleId: 'fx1', fromPort: 'out', toModuleId: 'out1', toPort: 'a' },
+    ],
+  },
+
+  // A picture into Relief: the Generator's clouds become a terrain of scan lines.
+  relief: {
+    tags: ['showcase', 'raster', 'scan'],
+    description: 'A picture made a terrain of scan lines: the Generator into Relief',
+    rows: [
+      UTIL_ROW,
+      { height: '3u', modules: [
+        { type: 'rastergen', id: 'gen1', state: { e0: 'field', g0k0: 4, lv0: 100 } },
+        { type: 'ruttEtra', id: 'rel1', state: { amt: 85, res: 70, gain: 55 } },
+        { type: 'output', id: 'out1' },
+      ]},
+    ],
+    connections: [
+      { fromModuleId: 'gen1', fromPort: 'out', toModuleId: 'rel1', toPort: 'in' },
+      { fromModuleId: 'rel1', fromPort: 'out', toModuleId: 'out1', toPort: 'a' },
+    ],
+  },
+
+  // A camera (pick it on the Input, or drop a file there) mixed with a drawn line, the mix left to trail.
+  'camera-mix': {
+    tags: ['showcase', 'raster', 'mix'],
+    description: 'A camera or a file mixed with a drawn line, with a trail',
+    rows: [
+      UTIL_ROW,
+      { height: '3u', modules: [
+        { type: 'input', id: 'in1', state: { kind: 'camera' } },
+        { type: 'radialGen', id: 'rad1', state: { amplitude: 45, resolution: 55, strokeWidth: 40 } },
+        { type: 'rasterize', id: 'ras1' },
+        { type: 'mix', id: 'mix1', state: { bb: 2 } },
+        { type: 'feedback', id: 'fb1', state: { decay: 6 } },
+        { type: 'output', id: 'out1' },
+      ]},
+    ],
+    connections: [
+      { fromModuleId: 'in1', fromPort: 'out', toModuleId: 'mix1', toPort: 'a' },
+      { fromModuleId: 'rad1', fromPort: 'out', toModuleId: 'ras1', toPort: 'in' },
+      { fromModuleId: 'ras1', fromPort: 'out', toModuleId: 'mix1', toPort: 'b' },
+      { fromModuleId: 'mix1', fromPort: 'out', toModuleId: 'fb1', toPort: 'in' },
+      { fromModuleId: 'fb1', fromPort: 'out', toModuleId: 'out1', toPort: 'a' },
+    ],
   },
 }

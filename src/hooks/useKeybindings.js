@@ -6,7 +6,7 @@ import { useRailKey } from '@kolkrabbi/kol-component/molecules/Rail'
 
 // VideoModulo-specific keybindings (sidebar, edit, mute, cables, shortcuts, display, library search)
 // Viewport keybindings (space, zoom, snap) are handled by RackViewport
-export function useKeybindings({ setSidebarOpen, setViewLocked, viewLockedRef, rackStateRef, toggleAll, setCableLocked, setCableVisibility, setDisplayHidden, setShowLibrarySearch, setShowPatchTable }) {
+export function useKeybindings({ setSidebarOpen, setViewLocked, viewLockedRef, rackStateRef, toggleAll, setCableLocked, setCableVisibility, setDisplayHidden, setShowLibrarySearch, setShowPatchTable, setOutput }) {
   /* the rails' keys are their roles' (RailRolesOnMonitor 2026-10-25): H the Rack rail, P the patch table, E the bottom
      rail — which is edit mode, so E toggles it */
   useRailKey('page', () => setSidebarOpen(s => !s))
@@ -37,11 +37,14 @@ export function useKeybindings({ setSidebarOpen, setViewLocked, viewLockedRef, r
       // Shortcuts overlay
       /* `S` is the Hub's shortcuts sheet (AppHub), on every route — no rack-local copy */
 
+      // The output's picture in the corner
+      if (noInput(e) && !mod && e.key === 'w') { e.preventDefault(); setOutput?.(v => !v) }
+
       // Clear display — hide all UI controls
       if (noInput(e) && !mod && e.key === 'd') { e.preventDefault(); setDisplayHidden(v => !v) }
     }
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- as it stood before plan 24: setCableLocked, setCableVisibility, setDisplayHidden, setOutput not listed
 }

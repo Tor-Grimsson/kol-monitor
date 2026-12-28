@@ -1,4 +1,5 @@
 // usePatchFile — save/load rack state as JSON files
+import { migratePatch } from './migratePatch'
 
 /* THE PATCH, AS DATA — rows in left-to-right order with each module's offset and non-default state, the
    cables, the modules that are on. One shape for the file Export writes and the library Save keeps
@@ -18,7 +19,7 @@ export function snapshotPatch(rack, connections, modulesRef, name = 'Untitled', 
   }))
   const on = []
   for (const [id, mod] of modules) if (mod.enabledRef?.current) on.push(id)
-  const patch = { name, caseHp: rack.caseHp, rows, connections: connections.map(c => ({ ...c })), on }
+  const patch = { name, caseHp: rack.caseHp, side: rack.side, rows, connections: connections.map(c => ({ ...c })), on }
   if (description) patch.description = description
   return patch
 }
@@ -60,7 +61,7 @@ export function loadPatchFile() {
           return reject(new Error('not-a-patch'))
         }
         if (!patch || (!patch.rows && !patch.connections)) return reject(new Error('not-a-patch'))
-        resolve(patch)
+        resolve(migratePatch(patch))
       }
       reader.readAsText(file)
     }

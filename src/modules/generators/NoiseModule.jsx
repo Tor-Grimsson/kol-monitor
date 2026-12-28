@@ -1,81 +1,23 @@
 // NoiseModule — noise tools: clock/pulse, pink/white noise, sample & hold, slew limiter
 // 20HP 1U. Left-to-right signal flow with normalled connections.
 
+import Face from '../../field/Face.jsx'
 import { useState, useRef } from 'react'
 import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import { scalar, readScalar } from '../../hooks/signals'
+import { ModuleNoise } from '@kolkrabbi/kol-hardware'
 import Module from '../utility/Module'
-import Divider from '@kolkrabbi/kol-component/atoms/Divider'
-import LabeledJack from '../parametric/LabeledJack'
-import Knob from '../parametric/Knob'
-import FlipToggle from '../parametric/FlipToggle'
-import LED from '../parametric/LED'
+import JackSocket from '../utility/JackSocket'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
 
-function NoisePanel({
-  rate, slewTime, randomMode, trackMode, enabled, onToggle,
-  onRateChange, onSlewTimeChange, onRandomModeChange, onTrackModeChange,
-  id, clockPulse, randomActive,
-  clkInConn, clkInRef, trigInConn, trigInRef, shInConn, shInRef, slewInConn, slewInRef,
-  pinkRef, whiteRef, pulseRef, holdRef, slewRef,
-}) {
+const WORDS = { pulseRate: 'pulse rate', clk: 'clk', rnd: 'rnd', pink: 'pink', pls: 'pls', wht: 'wht', trig: 'trig', in: 'in', smp: 'smp', trk: 'trk', hold: 'hold', slew: 'slew', slewTime: 'slew time' }
+
+/* the face is KOL's `ModuleNoise` (kol-ds-ui plan-2026-12-09-fxr-forks-home 4.4); the engine, its state and the wiring are this repo's */
+function NoisePanel({ enabled, onToggle, ...face }) {
   return (
     <Module label="Noise" enabled={enabled} onToggle={onToggle} u={1}>
-      <div style={{ display: 'flex', height: '100%', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
-
-        {/* Pulse Rate knob */}
-        <Knob value={rate} onChange={onRateChange} label="pulse rate" />
-
-        {/* Clock/Random + Noise outputs — bottom-aligned pair */}
-        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
-            <div style={{ position: 'relative', height: 30, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', overflow: 'visible' }}>
-              <FlipToggle value={randomMode} onChange={onRandomModeChange} labelA="clk" labelB="rnd" />
-              <div style={{ position: 'absolute', left: -10, bottom: 12, transform: 'translateY(-50%)' }}>
-                <LED active={clockPulse} color="yellow" />
-              </div>
-            </div>
-            <LabeledJack type="in" port="clk" moduleId={id} active={clkInConn} signalRef={clkInRef} label="clk" />
-            <LabeledJack type="out" port="pink" moduleId={id} signalRef={pinkRef} label="pink" />
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
-            <LabeledJack type="out" port="pulse" moduleId={id} signalRef={pulseRef} label="pls" />
-            <LabeledJack type="out" port="white" moduleId={id} signalRef={whiteRef} label="wht" />
-          </div>
-        </div>
-
-        <Divider variant="vertical" height="fill" />
-
-        {/* S&H — bottom-aligned pair */}
-        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
-            <LabeledJack type="in" port="trigIn" moduleId={id} active={trigInConn} signalRef={trigInRef} label="trig" />
-            <LabeledJack type="in" port="shIn" moduleId={id} active={shInConn} signalRef={shInRef} label="in" />
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
-            <div style={{ position: 'relative', height: 30, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', overflow: 'visible' }}>
-              <FlipToggle value={trackMode} onChange={onTrackModeChange} labelA="smp" labelB="trk" />
-              <div style={{ position: 'absolute', right: -10, bottom: 12, transform: 'translateY(-50%)' }}>
-                <LED active={randomActive} color="white" />
-              </div>
-            </div>
-            <LabeledJack type="out" port="hold" moduleId={id} signalRef={holdRef} label="hold" />
-          </div>
-        </div>
-
-        <Divider variant="vertical" height="fill" />
-
-        {/* Slew in + out stacked */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
-          <LabeledJack type="in" port="slewIn" moduleId={id} active={slewInConn} signalRef={slewInRef} label="in" />
-          <LabeledJack type="out" port="slew" moduleId={id} signalRef={slewRef} label="slew" />
-        </div>
-
-        {/* Slew Time knob */}
-        <Knob value={slewTime} onChange={onSlewTimeChange} label="slew time" />
-
-      </div>
+      <Face type="noise" hardware={ModuleNoise} {...face} jack={JackSocket} words={WORDS} />
     </Module>
   )
 }
@@ -83,8 +25,13 @@ function NoisePanel({
 const NOOP = () => {}
 const NULL_REF = { current: null }
 
-export default function NoiseModule({ id = 'noise1', init, preview }) {
-  if (preview) return <NoisePanel
+/* the preview and the live module are two components, so no hook follows a return */
+export default function NoiseModule(props) {
+  return props.preview ? <NoiseModulePreview {...props} /> : <NoiseModuleLive {...props} />
+}
+
+function NoiseModulePreview({ id = 'noise1' }) {
+  return <NoisePanel
     rate={50} slewTime={50} randomMode={false} trackMode={false} enabled={false}
     onToggle={NOOP} onRateChange={NOOP} onSlewTimeChange={NOOP} onRandomModeChange={NOOP} onTrackModeChange={NOOP}
     id={id} clockPulse={false} randomActive={false}
@@ -92,6 +39,9 @@ export default function NoiseModule({ id = 'noise1', init, preview }) {
     shInConn={false} shInRef={NULL_REF} slewInConn={false} slewInRef={NULL_REF}
     pinkRef={NULL_REF} whiteRef={NULL_REF} pulseRef={NULL_REF} holdRef={NULL_REF} slewRef={NULL_REF}
   />
+}
+
+function NoiseModuleLive({ id = 'noise1', init }) {
 
   const [rate, setRate] = useState(init?.rate ?? 50)
   const [slewTime, setSlewTime] = useState(init?.slewTime ?? 50)
@@ -100,6 +50,7 @@ export default function NoiseModule({ id = 'noise1', init, preview }) {
   const [enabled, setEnabled] = useModuleEnabled()
   const [clockPulse, setClockPulse] = useState(false)
   const [randomActive, setRandomActive] = useState(false)
+  const ledWaitRef = useRef(0)
   const cp = useConnectedPorts(id)
 
   const enabledRef = useRef(true)
@@ -173,7 +124,7 @@ export default function NoiseModule({ id = 'noise1', init, preview }) {
       // --- Clock / Pulse ---
       const hz = 0.1 + (rateRef.current / 100) * 19.9
       phaseRef.current += dt * hz
-      let gate = false
+      let gate
 
       if (randomModeRef.current) {
         randomGateTimerRef.current -= dt
@@ -183,7 +134,6 @@ export default function NoiseModule({ id = 'noise1', init, preview }) {
         } else {
           gate = gateRef.current
         }
-        setRandomActive(gate)
       } else {
         if (phaseRef.current >= 1) {
           phaseRef.current -= 1
@@ -199,7 +149,14 @@ export default function NoiseModule({ id = 'noise1', init, preview }) {
       }
 
       gateRef.current = gate
-      setClockPulse(gate)
+      /* the lights: each change draws the whole face again, and at 10 pulses a second that was 20 faces a second, which
+         took the full rack to 52 frames (plan 28, 4.2). So they change 8 times a second at most; the signal is untouched */
+      ledWaitRef.current -= dt
+      if (ledWaitRef.current <= 0) {
+        ledWaitRef.current = 0.125
+        setClockPulse(gate)
+        setRandomActive(randomModeRef.current && gate)
+      }
       const pulseOut = scalar(gate ? 100 : 0)
       pulseRef.current = pulseOut
 

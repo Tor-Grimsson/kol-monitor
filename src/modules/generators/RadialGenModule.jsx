@@ -5,25 +5,23 @@
 import { useState, useRef } from 'react'
 import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
-import { points, readScalar, readCv } from '../../hooks/signals'
+import { points, readCv } from '../../hooks/signals'
 import { sinLut, cosLut } from '../../hooks/trigLut'
+import { ModuleRadialGen } from '@kolkrabbi/kol-hardware'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import CvKnob from '../parametric/CvKnob'
-import Toggle from '../parametric/Toggle'
-import IconSelect from '../parametric/IconSelect'
-import Divider from '@kolkrabbi/kol-component/atoms/Divider'
+import JackSocket from '../utility/JackSocket'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
 
 // --- Math ported from kol-radial/wavyCircleMath.js ---
 
+// every value is a knob's, 0 to 100
 const SHAPE_PRESETS = {
   default:  { radius: 60, amplitude: 25, frequency: 50, resolution: 40, scale: 50, rotate: 0 },
-  circle:   { radius: 60, amplitude: 25, frequency: 5, resolution: 4, scale: 50, rotate: 0 },
-  triangle: { radius: 80, amplitude: 50, frequency: 3, resolution: 4, scale: 35, rotate: 0 },
-  rect:     { radius: 64, amplitude: 20, frequency: 4, resolution: 8, scale: 50, rotate: 22 },
-  star:     { radius: 70, amplitude: 70, frequency: 8, resolution: 4, scale: 50, rotate: 0 },
-  hex:      { radius: 80, amplitude: 15, frequency: 6, resolution: 8, scale: 40, rotate: 15 },
+  circle:   { radius: 60, amplitude: 0, frequency: 36, resolution: 20, scale: 50, rotate: 0 },
+  triangle: { radius: 80, amplitude: 50, frequency: 18, resolution: 20, scale: 35, rotate: 0 },
+  rect:     { radius: 64, amplitude: 20, frequency: 27, resolution: 47, scale: 50, rotate: 6 },
+  star:     { radius: 70, amplitude: 70, frequency: 64, resolution: 20, scale: 50, rotate: 0 },
+  hex:      { radius: 80, amplitude: 15, frequency: 45, resolution: 47, scale: 40, rotate: 4 },
   random:   null, // randomized on select
 }
 
@@ -102,8 +100,8 @@ function randomPreset() {
   return {
     radius: 30 + Math.random() * 70,
     amplitude: Math.random() * 80,
-    frequency: 2 + Math.floor(Math.random() * 10),
-    resolution: 2 + Math.floor(Math.random() * 14),
+    frequency: Math.random() * 100,
+    resolution: 10 + Math.random() * 90,
     scale: 20 + Math.random() * 60,
     rotate: Math.random() * 100,
   }
@@ -111,89 +109,41 @@ function randomPreset() {
 
 // --- UI Panel ---
 
-function RadialGenPanel({
-  shape, radius, amplitude, frequency, resolution, scale, rotate,
-  lfoAmount, lfoFrequency, lfoWaveType, lfoSync,
-  strokeWidth, mirrorX, mirrorY, fill, grid, aspectLock,
-  enabled, onToggle, id,
-  onShapeChange, onRadiusChange, onAmplitudeChange, onFrequencyChange,
-  onResolutionChange, onScaleChange, onRotateChange,
-  onLfoAmountChange, onLfoFrequencyChange, onLfoWaveTypeChange, onLfoSyncChange,
-  onStrokeWidthChange, onMirrorXChange, onMirrorYChange, onFillChange, onGridChange, onAspectLockChange,
-  radConn, radInRef, ampConn, ampInRef, frqConn, frqInRef,
-  resConn, resInRef, sclConn, sclInRef, rotConn, rotInRef,
-  lfoAmtConn, lfoAmtInRef, lfoFrqConn, lfoFrqInRef,
-  strConn, strInRef, outRef,
-}) {
+const WORDS = { rad: 'rad', amp: 'amp', scl: 'scl', rot: 'rot', frq: 'frq', res: 'res', fil: 'fil', grd: 'grd', _11: '1:1', amt: 'amt', syn: 'syn', symX: 'sym x', symY: 'sym y', str: 'str', out: 'out' }
+const SHAPE_ITEMS = [
+          { value: 'default', icon: 'radial-default' },
+          { value: 'circle', icon: 'circle' },
+          { value: 'triangle', icon: 'triangle' },
+          { value: 'rect', icon: 'rectangle' },
+          { value: 'star', icon: 'star' },
+          { value: 'hex', icon: 'polygon' },
+          { value: 'random', icon: 'radial-random' },
+        ]
+const WAVE_ITEMS = [
+          { value: 'sine', icon: 'wave-sin' },
+          { value: 'triangle', icon: 'wave-tri' },
+          { value: 'square', icon: 'wave-sqr' },
+          { value: 'random', icon: 'wave-rnd' },
+        ]
 
-
+/* the face is KOL's `ModuleRadialGen` (kol-ds-ui plan-2026-12-09-fxr-forks-home 4.4); the engine, its state and the wiring are this repo's */
+function RadialGenPanel({ enabled, onToggle, ...face }) {
   return (
     <Module label="Radial" enabled={enabled} onToggle={onToggle}>
-      <div style={{ display: 'flex', flexDirection: 'column', height: '100%', justifyContent: 'space-between', gap: 4, padding: '2px 0' }}>
-
-        {/* Group 1 — shapes + main knobs */}
-        <div style={{ display: 'flex', gap: 12, justifyContent: 'center', alignItems: 'flex-start' }}>
-          <IconSelect value={shape} onChange={onShapeChange} columns={2} items={[
-            { value: 'default', icon: 'radial-default' },
-            { value: 'circle', icon: 'circle' },
-            { value: 'triangle', icon: 'triangle' },
-            { value: 'rect', icon: 'rectangle' },
-            { value: 'star', icon: 'star' },
-            { value: 'hex', icon: 'polygon' },
-            { value: 'random', icon: 'radial-random' },
-          ]} />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <CvKnob port="rad" moduleId={id} active={radConn} signalRef={radInRef} value={radius} onChange={onRadiusChange} label="rad" />
-            <CvKnob port="amp" moduleId={id} active={ampConn} signalRef={ampInRef} value={amplitude} onChange={onAmplitudeChange} label="amp" />
-            <CvKnob port="scl" moduleId={id} active={sclConn} signalRef={sclInRef} value={scale} onChange={onScaleChange} label="scl" />
-            <CvKnob port="rot" moduleId={id} active={rotConn} signalRef={rotInRef} value={rotate} onChange={onRotateChange} label="rot" />
-            <CvKnob port="frq" moduleId={id} active={frqConn} signalRef={frqInRef} value={frequency} onChange={onFrequencyChange} label="frq" />
-            <CvKnob port="res" moduleId={id} active={resConn} signalRef={resInRef} value={resolution} onChange={onResolutionChange} label="res" />
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 4 }}>
-            <Toggle value={fill} onChange={onFillChange} label="fil" size="sm" horizontal />
-            <Toggle value={grid} onChange={onGridChange} label="grd" size="sm" horizontal />
-            <Toggle value={aspectLock} onChange={onAspectLockChange} label="1:1" size="sm" horizontal />
-          </div>
-        </div>
-
-        <Divider className="px-3" />
-
-        {/* Group 2 — wave icons left, LFO knobs right, toggles row last */}
-        <div style={{ display: 'flex', gap: 12, justifyContent: 'center', alignItems: 'flex-start' }}>
-          <IconSelect value={lfoWaveType} onChange={onLfoWaveTypeChange} columns={2} items={[
-            { value: 'sine', icon: 'wave-sin' },
-            { value: 'triangle', icon: 'wave-tri' },
-            { value: 'square', icon: 'wave-sqr' },
-            { value: 'random', icon: 'wave-rnd' },
-          ]} />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <CvKnob port="lfoAmt" moduleId={id} active={lfoAmtConn} signalRef={lfoAmtInRef} value={lfoAmount} onChange={onLfoAmountChange} label="amt" />
-            <CvKnob port="lfoFrq" moduleId={id} active={lfoFrqConn} signalRef={lfoFrqInRef} value={lfoFrequency} onChange={onLfoFrequencyChange} label="frq" />
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 4 }}>
-            <Toggle value={lfoSync} onChange={onLfoSyncChange} label="syn" size="sm" horizontal />
-            <Toggle value={mirrorX} onChange={onMirrorXChange} label="sym x" size="sm" horizontal />
-            <Toggle value={mirrorY} onChange={onMirrorYChange} label="sym y" size="sm" horizontal />
-          </div>
-        </div>
-
-        <Divider className="px-3" />
-
-        {/* Group 3 — stroke + output */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
-          <CvKnob port="str" moduleId={id} active={strConn} signalRef={strInRef} value={strokeWidth} onChange={onStrokeWidthChange} label="str" />
-          <LabeledJack type="out" port="out" moduleId={id} signalRef={outRef} label="out" />
-        </div>
-      </div>
+      <ModuleRadialGen {...face} jack={JackSocket} words={WORDS} shapes={SHAPE_ITEMS} waves={WAVE_ITEMS} />
     </Module>
   )
 }
 
 // --- Module logic ---
 
-export default function RadialGenModule({ id = 'radial1', init, preview }) {
-  if (preview) return <RadialGenPanel
+/* the preview and the live module are two components, so no hook follows a return */
+export default function RadialGenModule(props) {
+  return props.preview ? <RadialGenModulePreview {...props} /> : <RadialGenModuleLive {...props} />
+}
+
+function RadialGenModulePreview({ id = 'radial1' }) {
+  return <RadialGenPanel
     shape="default" radius={60} amplitude={25} frequency={50} resolution={40}
     scale={50} rotate={0} lfoAmount={0} lfoFrequency={20} lfoWaveType="sine" lfoSync={false}
     strokeWidth={40} mirrorX={false} mirrorY={false} fill={false} grid={false} aspectLock={true}
@@ -208,6 +158,9 @@ export default function RadialGenModule({ id = 'radial1', init, preview }) {
     lfoAmtConn={false} lfoAmtInRef={{ current: null }} lfoFrqConn={false} lfoFrqInRef={{ current: null }}
     strConn={false} strInRef={{ current: null }} outRef={{ current: null }}
   />
+}
+
+function RadialGenModuleLive({ id = 'radial1', init }) {
 
   const [shape, setShape] = useState(init?.shape ?? 'default')
   const [radius, setRadius] = useState(init?.radius ?? 60)
@@ -328,7 +281,7 @@ export default function RadialGenModule({ id = 'radial1', init, preview }) {
       str: { type: 'scalar', cv: 'offset' },
     },
     outputs: { out: { type: 'points' } },
-    process: (inputs, dt, t) => {
+    process: (inputs) => {
       if (!enabledRef.current) { outRef.current = null; return { out: null } }
 
       // Store CV inputs for jack glow

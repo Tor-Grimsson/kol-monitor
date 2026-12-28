@@ -1,15 +1,16 @@
 // ClockModule — master tempo with multiple division outputs
 // 4HP. Run/stop toggle, BPM knob, 6 division outputs (1, 1/2, 1/3, 1/4, 1/5, 1/6)
+// The face is KOL's `ModuleClock` (kol-hardware; kol-ds-ui plan-2026-12-09-fxr-forks-home 4.4); the engine, state and
+// wiring are this repo's.
 
+import Face from '../../field/Face.jsx'
 import { useState, useRef } from 'react'
 import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import { scalar } from '../../hooks/signals'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import Knob from '../parametric/Knob'
-import FlipToggle from '../parametric/FlipToggle'
-import LED from '../parametric/LED'
+import JackSocket from '../utility/JackSocket'
+import { ModuleClock } from '@kolkrabbi/kol-hardware'
 
 const GATE_DURATION = 0.03
 const DIVS = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -19,29 +20,10 @@ const DIVS = [1, 2, 3, 4, 5, 6, 7, 8]
 // reused object would let cycle-delayed reads see current-frame values.
 const PORTS = Object.fromEntries(DIVS.map(d => [d, `d${d}`]))
 
-function ClockPanel({ bpm, running, clockPulse, enabled, onToggle, onBpmChange, onRunningChange, id, outRefs }) {
+function ClockPanel({ enabled, onToggle, ...face }) {
   return (
     <Module label="Clock" enabled={enabled} onToggle={onToggle}>
-      <div style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'center',
-        justifyContent: 'space-between', height: '100%', padding: '4px 0',
-      }}>
-        <div style={{ position: 'relative' }}>
-          <FlipToggle value={running} onChange={onRunningChange} labelA="run" labelB="stop" />
-          <div style={{ position: 'absolute', left: -10, top: '50%', transform: 'translateY(-50%)' }}>
-            <LED active={clockPulse} color="yellow" />
-          </div>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-          <Knob value={bpm} onChange={onBpmChange} min={20} max={300} label="BPM" />
-          <span className="kol-helper-xxxxs text-fg-48" style={{ lineHeight: 1 }}>{bpm}</span>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'center' }}>
-          {DIVS.map(d => (
-            <LabeledJack key={d} type="out" port={`d${d}`} moduleId={id} signalRef={outRefs[d]} label={d === 1 ? '1' : `1/${d}`} />
-          ))}
-        </div>
-      </div>
+      <Face type="clock" hardware={ModuleClock} jack={JackSocket} {...face} />
     </Module>
   )
 }
@@ -49,8 +31,16 @@ function ClockPanel({ bpm, running, clockPulse, enabled, onToggle, onBpmChange, 
 const NULL_REF = { current: null }
 const NULL_REFS = Object.fromEntries(DIVS.map(d => [d, NULL_REF]))
 
-export default function ClockModule({ id = 'clk1', init, preview }) {
-  if (preview) return <ClockPanel bpm={120} running={true} clockPulse={false} enabled={false} onToggle={() => {}} onBpmChange={() => {}} onRunningChange={() => {}} id={id} outRefs={NULL_REFS} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function ClockModule(props) {
+  return props.preview ? <ClockModulePreview {...props} /> : <ClockModuleLive {...props} />
+}
+
+function ClockModulePreview({ id = 'clk1' }) {
+  return <ClockPanel bpm={120} running={true} clockPulse={false} enabled={false} onToggle={() => {}} onBpmChange={() => {}} onRunningChange={() => {}} id={id} outRefs={NULL_REFS} />
+}
+
+function ClockModuleLive({ id = 'clk1', init }) {
 
   const [bpm, setBpm] = useState(init?.bpm ?? 120)
   const [running, setRunning] = useState(init?.running ?? true)
@@ -64,7 +54,7 @@ export default function ClockModule({ id = 'clk1', init, preview }) {
   const gateTimerRef = useRef(0)
   const divTimers = useRef(Object.fromEntries(DIVS.map(d => [d, 0])))
   const divCounts = useRef(Object.fromEntries(DIVS.map(d => [d, 0])))
-  const outRefs = Object.fromEntries(DIVS.map(d => [d, useRef(null)]))
+  const [outRefs] = useState(() => Object.fromEntries(DIVS.map(d => [d, { current: null }])))
 
   bpmRef.current = bpm
   enabledRef.current = enabled

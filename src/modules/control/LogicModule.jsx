@@ -1,15 +1,16 @@
 // LogicModule — boolean logic gates for control signals
 // 4HP
+// The face is KOL's `ModuleLogic` (kol-hardware; kol-ds-ui plan-2026-12-09-fxr-forks-home 4.4); the engine, state and
+// wiring are this repo's.
 
 import { useState, useRef } from 'react'
 import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import { scalar, readScalar } from '../../hooks/signals'
 import Module from '../utility/Module'
-import LabeledJack from '../parametric/LabeledJack'
-import Divider from '@kolkrabbi/kol-component/atoms/Divider'
-import IconSelect from '../parametric/IconSelect'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
+import JackSocket from '../utility/JackSocket'
+import { ModuleLogic } from '@kolkrabbi/kol-hardware'
 
 const MODES = ['and', 'or', 'xor', 'not', 'nand', 'nor']
 
@@ -25,30 +26,24 @@ function logic(mode, a, b) {
   }
 }
 
-function LogicPanel({ mode, enabled, onToggle, onModeChange, id, aConnected, aInRef, bConnected, bInRef, outputRef }) {
+function LogicPanel({ enabled, onToggle, ...face }) {
   return (
     <Module label="Logic" enabled={enabled} onToggle={onToggle} u={1}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-          <IconSelect value={mode} onChange={onModeChange} columns={3} items={[
-            { value: 'and', icon: 'logic-and' }, { value: 'or', icon: 'logic-or' }, { value: 'xor', icon: 'logic-xor' },
-            { value: 'not', icon: 'logic-not' }, { value: 'nand', icon: 'logic-nand' }, { value: 'nor', icon: 'logic-nor' },
-          ]} />
-          <Divider className="pt-1" />
-          <div style={{ display: 'flex', alignItems: 'stretch', gap: 8 }}>
-            <LabeledJack type="in" port="a" moduleId={id} active={aConnected} signalRef={aInRef} label="a" />
-            <LabeledJack type="in" port="b" moduleId={id} active={bConnected} signalRef={bInRef} label="b" />
-            <Divider variant="vertical" height="fill" className="py-1.5" />
-            <LabeledJack type="out" port="out" moduleId={id} signalRef={outputRef} label="out" />
-          </div>
-        </div>
-      </div>
+      <ModuleLogic jack={JackSocket} {...face} />
     </Module>
   )
 }
 
-export default function LogicModule({ id = 'logic1', init, preview }) {
-  if (preview) return <LogicPanel mode="and" enabled={false} onToggle={() => {}} onModeChange={() => {}} id={id} aConnected={false} aInRef={{ current: null }} bConnected={false} bInRef={{ current: null }} outputRef={{ current: null }} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function LogicModule(props) {
+  return props.preview ? <LogicModulePreview {...props} /> : <LogicModuleLive {...props} />
+}
+
+function LogicModulePreview({ id = 'logic1' }) {
+  return <LogicPanel mode="and" enabled={false} onToggle={() => {}} onModeChange={() => {}} id={id} aConnected={false} aInRef={{ current: null }} bConnected={false} bInRef={{ current: null }} outputRef={{ current: null }} />
+}
+
+function LogicModuleLive({ id = 'logic1', init }) {
 
   const [mode, setMode] = useState(init?.mode ?? 'and')
   const [enabled, setEnabled] = useModuleEnabled()

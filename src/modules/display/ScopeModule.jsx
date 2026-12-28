@@ -1,53 +1,42 @@
 // ScopeModule — 1U oscilloscope/monitor
 // Canvas display with vertically stacked inputs, pass-through outputs
+// The face is KOL's `ModuleMonitor variant="scope"` (kol-hardware; kol-ds-ui plan-2026-12-09-fxr-forks-home 4.4); the engine, state and
+// wiring are this repo's.
 
+import Face from '../../field/Face.jsx'
 import { useRef, useState } from 'react'
 import { useCanvasLoop } from '../../hooks/useCanvasLoop'
 import { useModuleEnabled } from '../../hooks/useModuleEnabled.js'
 import { useModule } from '../../hooks/useModuleRegistry.jsx'
 import Module from '../utility/Module'
-import JackSocket from '../utility/JackSocket'
-import LabeledJack from '../parametric/LabeledJack'
-import Divider from '@kolkrabbi/kol-component/atoms/Divider'
-import FlipToggle from '../parametric/FlipToggle'
 import { useConnectedPorts } from '../../hooks/usePatchRouting.jsx'
 import { drawSignal } from './drawSignal'
+import JackSocket from '../utility/JackSocket'
+import { ModuleMonitor } from '@kolkrabbi/kol-hardware'
 
 const BUF_LEN = 128
 
-function ScopePanel({ canvasRef, overlay, onOverlayChange, bipolar, onBipolarChange, enabled, onToggle, id, aConnected, inputARef, bConnected, inputBRef, penConnected, penRef, outARef, outBRef }) {
+/* the face names its first end `spl`, so it is handed split, not overlay */
+function ScopePanel({ enabled, onToggle, overlay, onOverlayChange, ...face }) {
   return (
     <Module label="Scope" enabled={enabled} onToggle={onToggle} u={1}>
-      <div style={{ display: 'flex', height: '100%', gap: 6, alignItems: 'center' }}>
-        <div className="px-1" style={{ display: 'flex', flexDirection: 'column', gap: 4, justifyContent: 'center' }}>
-          <LabeledJack type="in" port="a" moduleId={id} active={aConnected} signalRef={inputARef} label="a" labelPosition="left" />
-          <LabeledJack type="in" port="b" moduleId={id} active={bConnected} signalRef={inputBRef} label="b" labelPosition="left" />
-          <Divider className="pb-1" />
-          <LabeledJack type="out" port="a" moduleId={id} signalRef={outARef} label="a" labelPosition="left" />
-          <LabeledJack type="out" port="b" moduleId={id} signalRef={outBRef} label="b" labelPosition="left" />
-        </div>
-        <canvas
-          ref={canvasRef}
-          width={200}
-          height={80}
-          style={{ flex: 1, minWidth: 0, height: '100%', borderRadius: 2, border: '1px solid var(--kol-fg-08)' }}
-        />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
-          <JackSocket type="in" port="pen" moduleId={id} active={penConnected} signalRef={penRef} />
-          <div style={{ display: 'flex', flexDirection: 'row', gap: 8 }}>
-            <FlipToggle value={overlay} onChange={onOverlayChange} labelA="spl" labelB="ovr" />
-            <FlipToggle value={!bipolar} onChange={(v) => onBipolarChange(!v)} labelA="uni" labelB="-/+" />
-          </div>
-        </div>
-      </div>
+      <Face type="scope" hardware={ModuleMonitor} variant="scope" jack={JackSocket} overlay={!overlay} onOverlayChange={(split) => onOverlayChange(!split)} {...face} />
     </Module>
   )
 }
 
 const NULL_REF = { current: null }
 
-export default function ScopeModule({ id = 'scope1', init, preview }) {
-  if (preview) return <ScopePanel canvasRef={NULL_REF} overlay={false} onOverlayChange={() => {}} bipolar={false} onBipolarChange={() => {}} enabled={false} onToggle={() => {}} id={id} aConnected={false} inputARef={NULL_REF} bConnected={false} inputBRef={NULL_REF} penConnected={false} penRef={NULL_REF} outARef={NULL_REF} outBRef={NULL_REF} />
+/* the preview and the live module are two components, so no hook follows a return */
+export default function ScopeModule(props) {
+  return props.preview ? <ScopeModulePreview {...props} /> : <ScopeModuleLive {...props} />
+}
+
+function ScopeModulePreview({ id = 'scope1' }) {
+  return <ScopePanel canvasRef={NULL_REF} overlay={false} onOverlayChange={() => {}} bipolar={false} onBipolarChange={() => {}} enabled={false} onToggle={() => {}} id={id} aConnected={false} inputARef={NULL_REF} bConnected={false} inputBRef={NULL_REF} penConnected={false} penRef={NULL_REF} outARef={NULL_REF} outBRef={NULL_REF} />
+}
+
+function ScopeModuleLive({ id = 'scope1', init }) {
 
   const canvasRef = useRef(null)
   const [overlay, setOverlay] = useState(init?.overlay ?? false)
@@ -80,7 +69,7 @@ export default function ScopeModule({ id = 'scope1', init, preview }) {
   useModule({
     id,
     stateRef: saveStateRef,
-    inputs: { a: { type: 'any' }, b: { type: 'any' }, pen: { type: 'pen' } },
+    inputs: { a: { type: 'any', raster: true }, b: { type: 'any', raster: true }, pen: { type: 'pen' } },
     outputs: { a: { type: 'any' }, b: { type: 'any' } },
     process: (inputs) => {
       if (!enabledRef.current) {
