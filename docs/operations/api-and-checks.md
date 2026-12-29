@@ -44,7 +44,7 @@ The library API Worker and the small scripts beside the capture tools. The scrip
 | `pnpm api:schema:local` | Applies `api/schema.sql` to the local D1 that `api:dev` uses. |
 | `pnpm api:schema` | Applies `api/schema.sql` to the remote D1 `kol-monitor`. |
 | `pnpm api:deploy` | Deploys the Worker to `monitor-api.kolkrabbi.io`. |
-| `pnpm check` | Every check, once, on its own server with one headless Chrome: lint, the data checks, the presets, the raster cases, the field, Docs, Home and the rails, the Stage, the rack kinds, Slit-Echo. |
+| `pnpm check` | Only the checks whose files changed since each last passed (`READS` in `scripts/check.mjs`). `pnpm check app stage` runs those by name, `--list` says what would run. `--all` runs every one and is his to ask for: lint, the data checks, the presets, the raster cases, the field, Docs, Home and the rails, the Stage, the rack kinds, Slit-Echo. |
 | `node scripts/audit-modules.mjs [url]` | Measures every module: it loads, and each input, output and control does something. `--fps` times every module and preset, `--table` writes [[module-logistics\|module-logistics]]. About half an hour, so it is not in `pnpm check`. |
 | `pnpm check:stages` | Asserts every port named in `src/data/stages.js` exists on its module. Exits 1 on a bad port. |
 | `pnpm check:inks` | Counts raw colour literals in `src/modules`, split into chrome (themed panel) and canvas (exempt). `--list` prints each chrome hit as `file:line`. |

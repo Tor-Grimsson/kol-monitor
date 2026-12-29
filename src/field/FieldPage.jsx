@@ -40,6 +40,7 @@ export default function FieldPage() {
   const [cableVisibility, setCableVisibility] = usePersistedState('field-cableVis', 'on')
   const [output, setOutput] = usePersistedState('field-output', true)
   const [showSearch, setShowSearch] = useState(false)
+  const [moved, setMoved] = useState(false)
   const [adding, setAdding] = useState(false)
   const setShowPatchTable = useCallback((f) => { setAdding(f); setRightOpen(true); setDisplayHidden(false) }, [setRightOpen])
   const [current, setCurrent] = useState(presetName)
@@ -104,7 +105,7 @@ export default function FieldPage() {
   ]
 
   return (
-    <WorkScreen title={findSaved(current)?.name ?? current ?? 'Field'} tools={tools} foot={foot} onClose={closeRails}
+    <WorkScreen title={findSaved(current)?.name ?? current ?? 'Field'} moved={moved} tools={tools} foot={foot} onClose={closeRails}
       left={!displayHidden && leftOpen && (
         <RailModules
           side={rack.side}
@@ -133,7 +134,7 @@ export default function FieldPage() {
       )}
     >
       <div data-field-stage className="relative flex h-full overflow-hidden" style={{ transform: 'translateZ(0)' }}>
-        <FieldViewport name={current || 'init'} viewLockedRef={viewLockedRef}
+        <FieldViewport onMoved={setMoved} name={current || 'init'} viewLockedRef={viewLockedRef}
           cableVisibility={cableVisibility} cableLocked={cableLocked} onCableLocked={setCableLocked} output={output} />
       </div>
       <ModuleSearch side={rack.side} open={showSearch} onClose={() => setShowSearch(false)} rows={rack.rows} capacity={rack.caseHp} onAdd={rack.addModule} />

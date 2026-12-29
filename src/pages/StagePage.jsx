@@ -113,6 +113,7 @@ function StageView({ stageKey, stage }) {
      background, not part of the world (user, 2026-08-28). */
   const dotGrid = useDotGrid(true)
   const surfaceRef = useRef(null)
+  const topRef = useRef(null)
   /* the three objects laid out as one board, then zoomed to fit the window so
      the whole stage is in view on load (user, 2026-08-28) */
   const initialPan = useRef({ x: 40, y: 40 }).current
@@ -187,6 +188,8 @@ function StageView({ stageKey, stage }) {
      rAF, so a [stage]-only fit measured a half-built board once and never
      re-ran — first browser look (2026-09-01) found the whole stage at zoom
      0.16 against a phantom measurement. Rows landing = re-measure. */
+  const [opened, setOpened] = useState(null)
+  const moved = !!opened && (Math.abs(opened.x - pan.x) > 1 || Math.abs(opened.y - pan.y) > 1)
   const rackRows = rack.rows
   useEffect(() => {
     const id = requestAnimationFrame(() => {
@@ -206,7 +209,9 @@ function StageView({ stageKey, stage }) {
         const pad = 12
         const fit = Math.min(1, (vw - pad * 2) / w)
         setZoom(fit)
-        setPan({ x: (vw / fit - w) / 2, y: 64 / fit })
+        const at = { x: (vw / fit - w) / 2, y: ((topRef.current?.offsetHeight ?? 0) + 8) / fit }
+        setPan(at)
+        setOpened(at)
         return
       }
       let w = 0
@@ -286,10 +291,10 @@ function StageView({ stageKey, stage }) {
   /* mobile's foot; the rest of the tools are behind More */
   const foot = [
     { ...tools[0], label: 'Run' },
-    { id: 'stages', icon: 'video', label: 'Stages', onClick: () => { rack.setEditMode(false); setLeftOpen(true) } },
-    { id: 'edit', icon: 'edit', label: 'Modules', onClick: toggleEdit },
-    { id: 'patch', icon: 'table', label: 'Patch', onClick: togglePatchTable },
-    { id: 'settings', icon: 'settings-01', label: 'Settings', onClick: toggleSettings },
+    { id: 'stages', icon: 'video', label: 'Stages', lit: leftOpen && !editing, onClick: leftOpen && !editing ? closeRails : () => { rack.setEditMode(false); setLeftOpen(true) } },
+    { id: 'edit', icon: 'edit', label: 'Modules', lit: leftOpen && editing, onClick: leftOpen && editing ? closeRails : toggleEdit },
+    { id: 'patch', icon: 'table', label: 'Patch', lit: rightOpen && showPatchTable, onClick: rightOpen && showPatchTable ? closeRails : togglePatchTable },
+    { id: 'settings', icon: 'settings-01', label: 'Settings', lit: rightOpen && !showPatchTable, onClick: rightOpen && !showPatchTable ? closeRails : toggleSettings },
   ]
 
   /* WHERE YOU ARE: the stages, the open one lit; a saved stage is named in the header */
@@ -338,7 +343,7 @@ function StageView({ stageKey, stage }) {
 
   return (
     <RenderControlProvider value={controlRef}>
-      <WorkScreen title={stage.label} tools={tools} foot={foot} onClose={closeRails}
+      <WorkScreen title={stage.label} moved={moved} tools={tools} foot={foot} onClose={closeRails}
         left={leftOpen && (editing ? (
           <RailModules
             modules={rack.workbench}
@@ -362,6 +367,8 @@ function StageView({ stageKey, stage }) {
 
         <FpsChip show={showFps} />
 
+        {/* where mobile's top row ends: the board opens under it */}
+        <span ref={topRef} aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 h-(--kol-mobile-work-top) w-px" />
         <div
           ref={surfaceRef}
           onPointerDown={onPointerDown}

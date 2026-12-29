@@ -61,7 +61,7 @@ const FieldCard = memo(function FieldCard({ mod, x, y, hidden, selected, compact
   )
 })
 
-export default function FieldViewport({ name = 'untitled', viewLockedRef: viewLockedRefProp, onZoomChange, zoomSetterRef, cableVisibility = 'trans', cableLocked = false, onCableLocked, output = true }) {
+export default function FieldViewport({ name = 'untitled', viewLockedRef: viewLockedRefProp, onZoomChange, zoomSetterRef, cableVisibility = 'trans', cableLocked = false, onCableLocked, output = true, onMoved }) {
   /* off unless turned on elsewhere this session (his word 2026-12-27); no `g` here, G groups */
   const dotGrid = useDotGrid(false, false)
   const { modulesRef } = useModuleRegistry()
@@ -153,6 +153,15 @@ export default function FieldViewport({ name = 'untitled', viewLockedRef: viewLo
   useEffect(() => { setLayoutKey((k) => k + 1) }, [positions, zoom, units, path, boxes])
 
   const [panOffset, setPanOffset] = usePersistedState('field-pan', { x: 48, y: 48 })
+  /* on mobile the field opens under the top row, whose foot `topRef` measures, and says when it is away from there */
+  const topRef = useRef(null)
+  const openedRef = useRef(null)
+  useLayoutEffect(() => {
+    const top = topRef.current?.offsetHeight ?? 0
+    openedRef.current = { x: 48, y: 48 + top }
+    if (top) setPanOffset((p) => (p.x === 48 && p.y === 48 ? openedRef.current : p))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- as it opens
+  useEffect(() => { const o = openedRef.current; onMoved?.(Math.abs(o.x - panOffset.x) > 1 || Math.abs(o.y - panOffset.y) > 1) }, [panOffset, onMoved])
   const panOffsetRef = useRef(panOffset)
   panOffsetRef.current = panOffset
   const zoomRef = useRef(zoom)
@@ -395,7 +404,8 @@ export default function FieldViewport({ name = 'untitled', viewLockedRef: viewLo
             })}
           </div>
           {/* where you are in the levels, and what the picked cards can become */}
-          <div data-field-levels className="absolute top-3 left-3 flex items-center gap-3">
+          <span ref={topRef} aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 h-(--kol-mobile-work-top) w-px" />
+          <div data-field-levels className="absolute top-3 left-3 mobile:top-[calc(var(--kol-mobile-work-top)+8px)] mobile:left-4 flex items-center gap-3">
             <Breadcrumb aria-label="Levels" items={crumbs.map((c, i) => ({ label: c.name, onPress: () => leaveTo(i) }))} />
             {selected.length > 0 && <Button size="xs" data-group onClick={groupSelected}>Group {selected.length}</Button>}
             {selected.some((i) => units.some((u) => u.id === i)) && <Button size="xs" data-ungroup onClick={ungroupSelected}>Ungroup</Button>}

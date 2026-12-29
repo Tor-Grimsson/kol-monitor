@@ -2,7 +2,7 @@
 title: Case & panel system
 type: reference
 status: active
-updated: 2026-12-28
+updated: 2026-12-29
 description: The eurorack grid: row heights, rails, module panels, case frame, and the constants behind them.
 aliases:
   - case
@@ -12,6 +12,7 @@ tags:
 sources:
   - src/modules/utility/eurorack.js
   - src/rack/RackView.jsx
+  - src/rack/RackViewport.jsx
 related:
   - "[[utility|Utility components]]"
   - "[[utility/rack-parts|Rack parts]]"
@@ -83,6 +84,20 @@ ASPECT['1u'] = '12 / 1'     // unused since the Module design dev tab was retire
 ASPECT['3u'] = '4 / 1'
 hpToPx(hp)            // HP → px
 ```
+
+## Moving the rack
+
+`RackViewport` moves the rack with fingers, the trackpad or the wheel, and Space and drag.
+
+| When | What happens |
+|---|---|
+| The movement starts | The viewport and the rack are measured once |
+| While it moves | Only the rack's `transform` and the dot grid's background change. React does not render, nothing is measured or saved |
+| During a pinch | The rack keeps its CSS `zoom` and is scaled as a picture, so it can be soft |
+| It ends (fingers up, a cancelled touch, 150ms without a wheel) | The real `zoom` goes on, the cables are measured, and the place is saved once |
+| The page is left in the middle | The last place is saved |
+
+The keys and Create's zoom row go the same way in one step. `onZoomChange` reports the zoom when the movement ends.
 
 ## Component Hierarchy
 

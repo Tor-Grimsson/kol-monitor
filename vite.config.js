@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { THEME_BOOT_SCRIPT } from '@kolkrabbi/kol-framework/src/theme.js'
-import { devFavicon, loaderApp } from '@kolkrabbi/kol-framework/vite'
+import { devFavicon, loaderApp, headApp } from '@kolkrabbi/kol-framework/vite'
 
 /* The no-flash theme boot — kol-framework's own snippet (0.28.0), inlined
    before the app script so the stored choice stamps data-theme pre-paint
@@ -26,6 +26,7 @@ const themeBoot = {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    headApp({ name: 'Monitor', icon: '/touch-icons', manifest: { description: 'A modular video synthesizer, eurorack for visuals.' } }),
     react(),
     tailwindcss(),
     /* the dev tab's tile and the app loader are the KOL's (kol-framework 0.50.0, ticket AppLoader) */

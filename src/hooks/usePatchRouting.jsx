@@ -200,6 +200,29 @@ export function PatchRoutingProvider({ initialConnections, children }) {
     return () => window.removeEventListener('pointerdown', down)
   }, [cancelPending])
 
+  // Two fingers move the rack: what the first one did to a jack on its way down is taken back, and the second does
+  // nothing to a jack (`JackSocket` reads `fingersRef`)
+  const fingersRef = useRef(new Set())
+  useEffect(() => {
+    const fingers = fingersRef.current
+    let before = null
+    const down = (e) => {
+      if (e.pointerType !== 'touch') return
+      fingers.add(e.pointerId)
+      if (fingers.size === 1) before = connectionsRef.current
+      else if (fingers.size === 2) { if (connectionsRef.current !== before) setConnections(before); if (pendingRef.current) cancelPending() }
+    }
+    const up = (e) => fingers.delete(e.pointerId)
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+    }
+  }, [cancelPending])
+
   const removeConnection = useCallback((toModuleId, toPort) => {
     setConnections(prev => prev.filter(
       c => !(c.toModuleId === toModuleId && c.toPort === toPort)
@@ -224,6 +247,7 @@ export function PatchRoutingProvider({ initialConnections, children }) {
     connectionsRef,
     jackRefs,
     lockedRef,
+    fingersRef,
     visibilityRef,
     fits,
     registerJack,

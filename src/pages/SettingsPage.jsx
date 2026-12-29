@@ -6,11 +6,17 @@
  */
 
 import { useSyncExternalStore } from 'react'
+import { Button } from '@kolkrabbi/kol-component'
 import { SIZES, getSize, onSize, setSize } from '../raster/size.js'
 import { MODULE_DEFS, CATEGORIES } from '../modules/registry.js'
 
-/* a hook, not a constant: the Hub's rail takes TYPED rows only (no `render`), so a live switch is its `on` + `onChange` */
-export const useSettings = () => {
+const IMPORT = 'Loads a JSON patch file into the rack, restoring the full state'
+const importRow = (onImport) => (onImport
+  ? { value: <div className="flex flex-col items-start gap-2"><span className="kol-mono-12 text-body">{IMPORT}</span><Button variant="primary" onClick={onImport} data-settings-import>Import</Button></div> }
+  : { value: IMPORT })
+
+/* a hook, not a constant: the Hub's rail takes TYPED rows only (no `render`), so a live switch is its `on` + `onChange`. `onImport` is mobile's: Home has no Import there, so the Import row has the button */
+export const useSettings = ({ onImport } = {}) => {
   const size = useSyncExternalStore(onSize, getSize)
   return {
   sections: [
@@ -32,7 +38,7 @@ export const useSettings = () => {
       ],
       rows: [
         { label: 'Export', value: 'Downloads the current rack as a JSON file — modules, connections, and settings', align: 'fill' },
-        { label: 'Import', value: 'Loads a JSON patch file into the rack, restoring the full state', align: 'fill' },
+        { label: 'Import', align: 'fill', ...importRow(onImport) },
       ],
     },
   ],

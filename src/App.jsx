@@ -10,6 +10,7 @@ import LibraryPage from './pages/LibraryPage.jsx'
 import CreatePage from './pages/CreatePage.jsx'
 import StagePage from './pages/StagePage.jsx'
 import FieldPage from './field/FieldPage.jsx'
+import PatchPage from './pages/PatchPage.jsx'
 
 /* Where the saves sync to (`api/`, `monitor-api.kolkrabbi.io` — plan 13 W7). Unset — the `pnpm dev`
    default without `.env.local` — there is no Sign in and everything is localStorage, as before. */
@@ -129,6 +130,10 @@ function ShellBody() {
           <Route path="rack" element={<VideoModulo />} />
           <Route path="rack/preset/:presetName" element={<VideoModulo />} />
           <Route path="rack/patch/:presetName" element={<VideoModulo />} />
+          {/* a patch in Work, on mobile (a desk goes to the rack): a rack of its own, so the one on /rack is left as it is */}
+          <Route element={<OwnRack name="patch" />}>
+            <Route path="patch/:id" element={<PatchPage />} />
+          </Route>
           <Route element={<OwnRack name="stage" />}>
             <Route path="stage" element={<StagePage />} />
             <Route path="stage/:stageName" element={<StagePage />} />

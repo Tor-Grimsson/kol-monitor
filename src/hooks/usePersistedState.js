@@ -2,6 +2,15 @@ import { useState, useEffect } from 'react'
 
 const STORAGE_KEY = 'kol-monitor-state'
 
+export function persist(key, value) {
+  try {
+    const stored = sessionStorage.getItem(STORAGE_KEY)
+    const obj = stored ? JSON.parse(stored) : {}
+    obj[key] = value
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(obj))
+  } catch { /* storage unavailable */ }
+}
+
 export default function usePersistedState(key, defaultValue) {
   const [value, setValue] = useState(() => {
     try {
@@ -14,14 +23,7 @@ export default function usePersistedState(key, defaultValue) {
     return defaultValue
   })
 
-  useEffect(() => {
-    try {
-      const stored = sessionStorage.getItem(STORAGE_KEY)
-      const obj = stored ? JSON.parse(stored) : {}
-      obj[key] = value
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(obj))
-    } catch { /* storage unavailable */ }
-  }, [key, value])
+  useEffect(() => { persist(key, value) }, [key, value])
 
   return [value, setValue]
 }

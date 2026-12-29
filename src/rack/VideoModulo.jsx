@@ -4,7 +4,8 @@
 // where; `field/FieldPage.jsx` is the same frame around the open field. The viewport, the case and the engine are the
 // rack's own.
 import { useRef, useState, useEffect, useCallback } from 'react'
-import { useParams } from 'react-router-dom'
+import { flushSync } from 'react-dom'
+import { useLocation, useParams } from 'react-router-dom'
 import usePersistedState from '../hooks/usePersistedState'
 import { usePatchRouting } from '../hooks/usePatchRouting.jsx'
 import { useCasePower } from '../hooks/useCasePower.jsx'
@@ -15,6 +16,8 @@ import { toggleTransport } from '../hooks/transport.js'
 import { patches } from '../data/patches'
 import { isSavedId, findSaved, useOpened } from '../hooks/useLibraryStore'
 import { migratePatch } from '../hooks/migratePatch'
+import { editsOf } from '../hooks/patchEdits.js'
+import { TYPE_WORDS } from '../pages/files.jsx'
 import RackViewport from './RackViewport.jsx'
 import ModuleSearch from './ModuleSearch.jsx'
 import { RailModules, RailRack } from '../chassis/Rails.jsx'
@@ -29,6 +32,9 @@ const nextVis = (v) => (v === 'on' ? 'off' : v === 'off' ? 'trans' : 'on')
 
 function VideoModuloInner() {
   const { presetName } = useParams()
+  /* a patch that comes from Work on mobile brings what was changed there */
+  const { state } = useLocation()
+  const [moved, setMoved] = useState(false)
   const routing = usePatchRouting()
   const { toggleAll } = useCasePower()
   const rack = useRack()
@@ -77,14 +83,17 @@ function VideoModuloInner() {
       if (hasModules || rack.side === 'raster') return
       p = patches.init
     }
+    p = editsOf(state?.edits) ?? p
     if (!p) return
     /* the loaded patch names the case, so Save keeps its name instead of "Untitled" */
     if (presetName && presetName !== 'custom') sessionStorage.setItem('caseName', JSON.stringify(p.name || presetName))
     requestAnimationFrame(() => {
+      /* a module reads its values as it is mounted, so the same patch loaded over itself has to leave the rack first */
+      if (state?.edits) flushSync(() => rack.loadPreset({ ...p, rows: [] }))
       rack.loadPreset(p)
       if (p.connections) routing.loadPatch(p.connections)
     })
-  }, [presetName, rack, routing])
+  }, [presetName, rack, routing, state])
 
   // Delete (plan 16 W1): the module and every cable on it; park keeps its cables
   const deleteModule = useCallback((id) => { routing.removeModuleConnections(id); rack.deleteModule(id) }, [routing.removeModuleConnections, rack.deleteModule]) // eslint-disable-line react-hooks/exhaustive-deps -- as it stood before plan 24: rack, routing not listed
@@ -113,7 +122,7 @@ function VideoModuloInner() {
   ]
 
   return (
-    <WorkScreen title={findSaved(current)?.name ?? current ?? 'Rack'} tools={tools} foot={foot} onClose={closeRails}
+    <WorkScreen title={findSaved(current)?.name ?? current ?? 'Rack'} sub={TYPE_WORDS[rack.side] ?? TYPE_WORDS.raster} moved={moved} tools={tools} foot={foot} onClose={closeRails}
       left={!displayHidden && leftOpen && (
         <RailModules
           side={rack.side}
@@ -143,7 +152,7 @@ function VideoModuloInner() {
     >
       {/* the transform makes this box the frame the viewport's fixed parts (the fps readout) hang on */}
         <div data-rack-stage className="relative flex h-full overflow-hidden" style={{ transform: 'translateZ(0)' }}>
-          <RackViewport viewLockedRef={viewLockedRef}
+          <RackViewport viewLockedRef={viewLockedRef} onMoved={setMoved}
             cableVisibility={cableVisibility} cableLocked={cableLocked} onCableLocked={setCableLocked} output={output} />
         </div>
       <ModuleSearch side={rack.side} open={showLibrarySearch} onClose={() => setShowLibrarySearch(false)} rows={rack.rows} capacity={rack.caseHp} onAdd={rack.addModule} />

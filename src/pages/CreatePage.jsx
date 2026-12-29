@@ -13,6 +13,7 @@ import { useRack } from '../hooks/useRackContext.jsx'
 import { findFreeOffset } from '../hooks/useRackState.js'
 import { usePatchRouting } from '../hooks/usePatchRouting.jsx'
 import { useModuleRegistry } from '../hooks/useModuleRegistry.jsx'
+import { TYPE_WORDS } from './files.jsx'
 import { toggleTransport } from '../hooks/transport.js'
 
 /* the last arrival's key, kept for the page's life: a reload starts the case again, as the rack itself does */
@@ -31,6 +32,7 @@ export default function CreatePage() {
   const { left, setLeft, right, setRight, close: closeRails } = useRailsOpen()
   const [showCase, setShowCase] = useState(true)
   const [showSearch, setShowSearch] = useState(false)
+  const [moved, setMoved] = useState(false)
 
   /* THE ZOOM IS THE VIEWPORT'S (RackViewport's keys, wheel and pinch write it): the Rail's readout reads it back through
      `onZoomChange` and writes it through `zoomSetterRef` — one store */
@@ -105,7 +107,7 @@ export default function CreatePage() {
   ]
 
   return (
-      <WorkScreen title={caseName} tools={tools} foot={foot} onClose={closeRails}
+      <WorkScreen title={caseName} sub={TYPE_WORDS[rack.side] ?? TYPE_WORDS.raster} moved={moved} tools={tools} foot={foot} onClose={closeRails}
         left={left && (
           <RailModules
             side={rack.side}
@@ -167,7 +169,7 @@ export default function CreatePage() {
               const row = findCompatibleRow(rows, { id: type, ...def }, rack.caseHp)
               if (row) rack.addModule(type, row.id)
             }}>
-            {showCase && <RackViewport editMode={false} onZoomChange={onZoomChange} zoomSetterRef={zoomSetterRef} />}
+            {showCase && <RackViewport editMode={false} onZoomChange={onZoomChange} zoomSetterRef={zoomSetterRef} onMoved={setMoved} />}
           </div>
         <ModuleSearch side={rack.side} open={showSearch} onClose={() => setShowSearch(false)} rows={rows} capacity={rack.caseHp} onAdd={rack.addModule} />
       </WorkScreen>

@@ -44,7 +44,7 @@ export default function JackSocket({ type = 'out', port, moduleId, signalRef, ac
   const ringRef = useCallback((el) => routing?.registerJack(jackId, el), [routing, jackId])
 
   const onPointerDown = useCallback((e) => {
-    if (routing?.lockedRef?.current) return
+    if (routing?.lockedRef?.current || routing?.fingersRef?.current.size > 1) return
     e.nativeEvent._kolJack = true
     // touch holds the cable between taps (usePatchRouting `sticky`); mouse drags it
     const sticky = e.pointerType === 'touch'

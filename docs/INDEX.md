@@ -40,4 +40,4 @@ Eurorack-inspired modular video synthesis environment. React 19 + Vite 7 + Tailw
 
 **Grep entry points** — the stable handles: session logs are `.kol/llm-context/session-log/YYYY-MM-DD-<slug>.md` (sort by name for newest) · architecture rules are numbered `## 1.`…`## 8.` in `ARCHITECTURE.md` · plans are `.kol/llm-plan/NN-slug.md` · module ids are the registry keys (`quadVca`, `lineGen`, …) · phase docs are `phase-N-<name>.md`.
 
-**Deliberately not under `docs/`:** agent state and plans (`.kol/`), the archive (`a_torg/`), scratch and retired files (`_tmp/`). An agent that assumes `docs/` is everything will miss both the current state and the open plans.
+**Deliberately not under `docs/`:** agent state and plans (`.kol/`), the archive (`a_torg/`), scratch and retired files (`_local/`). An agent that assumes `docs/` is everything will miss both the current state and the open plans.

@@ -9,12 +9,15 @@ import { CommandOverlay, MediaLibrary, Menu, RailSwitcher, useMobile, useModal, 
 import { HubSettingsRail, PhoneLayout } from '@kolkrabbi/kol-shell'
 import { useColors, useStyle } from '@kolkrabbi/kol-shell/src/style.js'
 import { headingId, useTheme } from '@kolkrabbi/kol-framework'
-import { useLibrarySession } from '../hooks/librarySync.js'
+import { signOutLibrary, useLibrarySession } from '../hooks/librarySync.js'
+import { importPatches } from '../hooks/importPatches.js'
+import { savedPath } from '../hooks/useLibraryStore.js'
+import { useRack } from '../hooks/useRackContext.jsx'
 import { client as mediaClient } from '../hooks/useMediaLibrary.js'
 import { publishMediaPick } from '../hooks/mediaPick.js'
 import { useSettings, ABOUT, LINKS } from '../pages/SettingsPage.jsx'
 import { SHORTCUT_SECTIONS, shortcutRowsAt } from '../data/shortcuts.js'
-import { OWN_FOOT, SCREENS, screenOf, onHome } from './screens.js'
+import { MOBILE_PLACES, SCREENS, ownFoot, screenOf, onHome } from './screens.js'
 import { useAppSearch } from './search.js'
 
 const MARK = <VectorLoader src="/svg/favicon.svg" size={18} />
@@ -39,7 +42,7 @@ export default function AppFrame() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const theme = useTheme()
-  const settings = useSettings()
+  const rack = useRack()
   const { find, openItem } = useAppSearch()
   const [command, setCommand] = useState(false)
   const [query, setQuery] = useState('')
@@ -60,6 +63,14 @@ export default function AppFrame() {
   const menus = useRef([])
   const mark = useRef(null)
   const narrow = useMobile()
+  /* Home has no Import on mobile, so it stands in Settings there */
+  const onImport = async () => {
+    const made = await importPatches(modal)
+    if (!made.length) return
+    setOpen(false)
+    navigate(made.length === 1 ? savedPath(made[0]) : '/saved')
+  }
+  const settings = useSettings(narrow ? { onImport } : undefined)
 
   const atSettings = pathname === '/settings'
   const home = onHome(pathname)
@@ -112,6 +123,19 @@ export default function AppFrame() {
 
   const frame = useMemo(() => ({ openMedia: session ? () => setMedia(true) : null, openSettings, openCommand: () => setCommand(true), openShortcuts: () => setKeys(true), menus, phone: narrow, find, openItem }), [narrow, find, session]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const openSide = (side) => navigate(rack.rows.some((r) => r.modules.length) && (rack.side === side || rack.side === 'mixed') ? '/rack' : `/create?side=${side}`)
+  const places = [
+    ...MOBILE_PLACES.map(({ also, ...p }) => ({
+      ...p,
+      ...(also?.some((a) => pathname === a) && { selected: true }),
+      ...(p.menu && { menu: p.menu.map(({ side, ...m }) => (side ? { ...m, onPress: () => openSide(side) } : m)) }),
+    })),
+    ...(session ? [{ id: 'media', label: 'Media', icon: 'image', onPress: () => setMedia(true) }] : []),
+    { id: 'walkthrough', label: 'Walkthrough', icon: 'signpost', onPress: () => navigate('/', { state: { walkthrough: true } }) },
+    { id: 'settings', label: 'Settings', icon: 'settings-01', onPress: () => openSettings() },
+    ...(session ? [{ id: 'sign-out', label: 'Sign out', icon: 'log-out', onPress: () => signOutLibrary() }] : []),
+  ]
+
   const switcher = !home && !narrow && !hidden
 
   return (
@@ -133,8 +157,7 @@ export default function AppFrame() {
             [{ label: 'About', run: () => openSettings('about') }, { label: 'Shortcuts', shortcut: 'S', run: () => setKeys(true) }, { label: 'Settings…', shortcut: '⌘,', run: () => openSettings() }],
           ]} />
         {narrow ? (
-          <PhoneLayout nav={!OWN_FOOT.includes(screen?.path)} currentPath={screen?.path ?? (home ? '/' : pathname)} onNavigate={(to) => navigate(to)}
-            places={[...SCREENS.map((s) => ({ path: s.path, label: s.label, icon: s.icon })), { id: 'settings', label: 'Settings', icon: 'settings-01', onPress: () => openSettings() }]}>
+          <PhoneLayout nav={!ownFoot(pathname)} currentPath={pathname === '/settings' || pathname === '/search' ? '/' : pathname} onNavigate={(to) => navigate(to)} places={places}>
             <Outlet />
           </PhoneLayout>
         ) : (

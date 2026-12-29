@@ -7,16 +7,8 @@
     <meta charset="UTF-8" />
     <!-- kol-theme-boot: THEME_BOOT_SCRIPT from kol-framework, injected by vite.config.js -->
     <link rel="icon" type="image/svg+xml" href="/svg/favicon.svg" />
-    <!-- ADD TO HOME SCREEN (fxr's and mirror's shape, 2026-10-17): the icon is the favicon's mark on #121215 — dark,
-         because iOS's dark home-screen appearance greys a light web clip. `pnpm icons` copies them from kol-icons. -->
-    <link rel="apple-touch-icon" href="/touch-icons/apple-touch-icon-dark.png" />
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Monitor" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#121215" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121215" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- ADD TO HOME SCREEN: the viewport, icon, manifest and status bar lines come from KOL's `headApp` in vite.config.js.
+         `pnpm icons` copies the icons from kol-icons. -->
     <title>Monitor</title>
     <!-- SHARE METADATA (front-door, 2026-10-17 — the user's line, brand register; the family's bare name, so the unfurl
          reads "Monitor · Kolkrabbi"). Static on purpose: link-preview crawlers never run the app's JavaScript.

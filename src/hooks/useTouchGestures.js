@@ -14,6 +14,7 @@
 // and the midpoint in client px: the caller anchors the zoom on it, so the
 // content under the fingers stays under the fingers (the stage's fit-pan is
 // ~1700px; a centre-anchored pinch slid the whole board off screen).
+// `onStart()` and `onEnd()` (optional) — the fingers that move the surface are down, and up or cancelled.
 
 import { useEffect } from 'react'
 
@@ -25,7 +26,7 @@ const isControl = (t) => {
   return c !== 'auto' && c !== 'default' && c !== 'grab' && c !== 'grabbing'
 }
 
-export function useTouchGestures(ref, { onPan, onZoom, ignore }) {
+export function useTouchGestures(ref, { onPan, onZoom, onStart, onEnd, ignore }) {
   useEffect(() => {
     const el = ref.current
     if (!el) return
@@ -42,6 +43,7 @@ export function useTouchGestures(ref, { onPan, onZoom, ignore }) {
       last = pts.size === 2 ? geom() : null
       // a lone finger on empty surface pans; a second finger ends that and pinches
       solo = pts.size === 1 && !isControl(e.target) ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null
+      if (last || solo) onStart?.()
     }
     const move = (e) => {
       if (!pts.has(e.pointerId)) return
@@ -58,9 +60,10 @@ export function useTouchGestures(ref, { onPan, onZoom, ignore }) {
       last = g
     }
     const up = (e) => {
-      pts.delete(e.pointerId)
+      const ours = pts.delete(e.pointerId)
       last = pts.size === 2 ? geom() : null
       solo = null
+      if (ours && pts.size < 2) onEnd?.()
     }
     el.addEventListener('pointerdown', down)
     window.addEventListener('pointermove', move)
@@ -72,5 +75,5 @@ export function useTouchGestures(ref, { onPan, onZoom, ignore }) {
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
     }
-  }, [ref, onPan, onZoom, ignore])
+  }, [ref, onPan, onZoom, onStart, onEnd, ignore])
 }
