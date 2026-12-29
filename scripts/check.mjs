@@ -28,6 +28,7 @@ await run('lint', 'node_modules/.bin/eslint', ['.'])
 await run('stages', 'node', ['scripts/check-stages.js'])
 await run('inks', 'node', ['scripts/check-module-inks.mjs'])
 await run('library merge', 'node', ['scripts/check-library-merge.mjs'])
+await run('fxr patches', 'node', ['scripts/check-fxr-patches.mjs'])
 await run('docs data', 'node', ['src/docs/modules.check.mjs'])
 await run('draw alpha', 'node', ['scripts/check-drawsignal-alpha.mjs'])
 

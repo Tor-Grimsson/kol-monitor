@@ -25,7 +25,7 @@ const PICTURE = '[&_.kol-figure-image]:max-h-[416px] [&_.kol-figure-image]:w-aut
 const row = (page, label, icon) => ({ at: page.route, href: page.route, label, icon })
 const folderOf = (g) => (g.pages.length === 1 ? row(g.pages[0], g.title, g.icon)
   : { at: `folder:${g.slug}`, label: g.title, icon: g.icon, pages: g.pages.map((p) => row(p, labelOf(p, g), 'file-text')) })
-/* a phone's rail draws one level of folders, so it takes the groups; the desk's draws each section as a folder of its
+/* mobile's rail draws one level of folders, so it takes the groups; the desk's draws each section as a folder of its
  * groups, and a section of one group is that group */
 const FOLDERS = GROUPS.map(folderOf)
 const PAGES = SECTIONS.map(([section]) => {
@@ -59,7 +59,7 @@ export default function DocsPage() {
       leftOpen={rails.left} onLeftOpenChange={rails.setLeft} rightOpen={rails.right} onRightOpenChange={rails.setRight} foldersOpen="current"
       title={page.title} lede={(!page.module && page.description) || undefined}
       crumbs={[{ label: 'Monitor', onPress: () => navigate('/') }, 'Docs', folder && group.title, folder ? labelOf(page, group) : page.title].filter(Boolean)}>
-      <MarkdownBody key={page.route} variant="article" className={page.module ? PICTURE : ''} source={textOf(page)} resolve={resolverOf(page, headingId)} blocks={BLOCKS} renderLink={renderLink} />
+      <MarkdownBody key={page.route} variant="docs" className={page.module ? PICTURE : ''} source={textOf(page)} resolve={resolverOf(page, headingId)} blocks={BLOCKS} renderLink={renderLink} />
     </DocsArticle>
   )
 }

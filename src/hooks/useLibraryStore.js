@@ -8,8 +8,9 @@ import { migratePatch } from './migratePatch'
  * store). Presets stay where they are (`src/data/patches.js`, `src/data/stages.js`, read-only); this
  * holds what Save makes — the Patch module's and the stage's (plan 16 W7). Every entry:
  *   { id: 'usr-…', kind: 'patch' | 'stage', name, description, savedAt, seedOf?, data,
- *     images?: [{ id, src, label? }], cover?, back?, createdAt?, starred?, starredAt? }
+ *     images?: [{ id, src, label? }], cover?, back?, createdAt?, starred?, starredAt?, tags?, note? }
  * `createdAt` is when it was first made; a save from before 2026-12-28 has none, read as its `savedAt`.
+ * `tags` and `note` come with a patch brought in from a file (`addImported`).
  * `starredAt` is when the star last changed, on or off: the sync's stamp (`stampOf`).
  * `images` are the file's pictures (plan 16 W8, FileRailImages): the output frame Save captures, uploads;
  * `cover` / `back` are srcs picked from them (the card's front and its hover back). Synced whole — the
@@ -30,10 +31,12 @@ function read() {
 }
 let items = read()
 const listeners = new Set()
-function write(next) {
+/* `must`: write nothing and say so (false) when the browser has no room, instead of keeping it for the session alone */
+function write(next, must = false) {
+  try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { if (must) return false /* else quota — keep session state */ }
   items = next
-  try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { /* quota — keep session state */ }
   listeners.forEach((l) => l())
+  return true
 }
 const subscribe = (l) => { listeners.add(l); return () => listeners.delete(l) }
 const getSnapshot = () => items
@@ -51,6 +54,22 @@ export function addToLibrary(patch, { thumb, kind = 'patch', images } = {}) {
   write([...items, item])
   pushSave(item)
   return item
+}
+
+/* PATCHES FROM A FILE (`readPatch.js`'s entries): each a save of its own, with its cover, tags, note and times. All of them
+   or none: null when the browser has no room for them. An id is new here, so one file read twice makes two saves. */
+export function addImported(entries) {
+  const taken = new Set(items.map((i) => i.id))
+  let at = Date.now()
+  const newId = () => { let id; do id = `usr-${(at--).toString(36)}`; while (taken.has(id)); taken.add(id); return id }
+  const now = Date.now()
+  const made = entries.map(({ kind, name, description, cover, tags, note, savedAt = now, createdAt = savedAt, data }) => ({
+    id: newId(), kind, name, description, savedAt, createdAt, images: cover ? [{ id: 'output', src: cover, label: 'Output' }] : [],
+    ...(cover && { cover }), ...(tags && { tags }), ...(note && { note }), data,
+  }))
+  if (!write([...items, ...made], true)) return null
+  made.forEach(pushSave)
+  return made
 }
 
 export function renameInLibrary(id, name) {

@@ -1,7 +1,7 @@
 // The two Rails of every working screen (plan 21, 1.3; shared since plan 22, 3.2): KOL's `RailModules` and `RailRack`, on this repo's catalog, registry,
 // routing, presets and saved patches. kol-fxr's `src/monitor/rack/RailModules.jsx` and `RailRack.jsx` are the same wiring.
 import { useMemo } from 'react'
-import { LabeledControlSection, PatchTable, RailModules as KolRailModules, RailRack as KolRailRack, RailRackPresets } from '@kolkrabbi/kol-component'
+import { LabeledControlSection, PatchTable, RailModules as KolRailModules, RailRack as KolRailRack, RailRackPresets, useModal } from '@kolkrabbi/kol-component'
 import { patches } from '../data/patches'
 import { snapshotPatch, downloadPatch, loadPatchFile } from '../hooks/usePatchFile.js'
 import { readUnits, writeUnits } from '../field/units.js'
@@ -26,6 +26,7 @@ export function RailModules({ side, caseHp = TOTAL_HP, onPark, onReturn, onDelet
    The Rail's sections are its children (kol-component 0.467.0): the patch table and the presets, no View. */
 export function RailRack({ fieldName, rack, routing, current, onPick, adding, onAdding }) {
   const { modulesRef } = useModuleRegistry()
+  const modal = useModal()
   const patch = usePatchRouting()
   /* an input holds one cable, and the engine plays the last one listed; a patch may carry two (solarize), the table shows the one that plays */
   const patching = useMemo(() => ({ ...patch, connections: patch.connections.filter((c, i, all) => all.findLastIndex((o) => o.toModuleId === c.toModuleId && o.toPort === c.toPort) === i) }), [patch])
@@ -38,7 +39,7 @@ export function RailRack({ fieldName, rack, routing, current, onPick, adding, on
     downloadPatch({ ...snapshotPatch(rack, routing?.connections || [], modulesRef, caseName, desc || undefined), ...(units.length ? { units } : null) })
   }
   const onImport = async () => {
-    const patch = await loadPatchFile()
+    const patch = await loadPatchFile(modal)
     if (!patch) return
     if (patch.name) sessionStorage.setItem('caseName', JSON.stringify(patch.name))
     if (patch.description) sessionStorage.setItem('caseDescription', JSON.stringify(patch.description))

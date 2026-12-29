@@ -3,7 +3,6 @@
 // rack's keys, the output frame its picture. kol-fxr's `src/monitor/rack/VideoModulo.jsx` is the reference for what sits
 // where; `field/FieldPage.jsx` is the same frame around the open field. The viewport, the case and the engine are the
 // rack's own.
-import { EditorShell } from '@kolkrabbi/kol-component'
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { useParams } from 'react-router-dom'
 import usePersistedState from '../hooks/usePersistedState'
@@ -20,7 +19,7 @@ import RackViewport from './RackViewport.jsx'
 import ModuleSearch from './ModuleSearch.jsx'
 import { RailModules, RailRack } from '../chassis/Rails.jsx'
 import { useRailsOpen } from '../chassis/useRailsOpen.js'
-import { ToolRail } from '@kolkrabbi/kol-shell'
+import WorkScreen from '../chassis/WorkScreen.jsx'
 
 const nextVis = (v) => (v === 'on' ? 'off' : v === 'off' ? 'trans' : 'on')
 
@@ -35,7 +34,7 @@ function VideoModuloInner() {
   const rack = useRack()
   const { modulesRef } = useModuleRegistry()
   /* `[` the left Rail, `]` and `H` the right Rail, `D` both */
-  const { left: leftOpen, right: rightOpen, setRight: setRightOpen } = useRailsOpen()
+  const { left: leftOpen, setLeft: setLeftOpen, right: rightOpen, setRight: setRightOpen, close: closeRails } = useRailsOpen()
   const [displayHidden, setDisplayHidden] = useState(false)
   const [viewLocked, setViewLocked] = useState(false)
   const viewLockedRef = useRef(false)
@@ -98,17 +97,23 @@ function VideoModuloInner() {
     { id: 'lock', icon: 'lock', label: 'Lock', kbd: 'L', lit: viewLocked, onClick: () => setViewLocked((v) => { viewLockedRef.current = !v; return !v }) },
     { id: 'cables', icon: `cable-${cableVisibility}`, label: 'Cable visibility', kbd: 'O', onClick: () => setCableVisibility(nextVis) },
     { id: 'cablelock', icon: cableLocked ? 'cable-lock' : 'cable-unlock', label: 'Cable lock', kbd: 'C', lit: cableLocked, onClick: () => setCableLocked((v) => !v) },
-    { id: 'show', icon: displayHidden ? 'eye-off' : 'eye-on', label: 'Show', kbd: 'D', onClick: () => setDisplayHidden((v) => !v) },
+    { id: 'show', icon: displayHidden ? 'eye-off' : 'eye-on', label: 'Show', kbd: 'D', desk: true, onClick: () => setDisplayHidden((v) => !v) },
     { id: 'output', icon: 'desktop-play', label: 'Output in the corner', kbd: 'W', lit: output, onClick: () => setOutput((v) => !v) },
     { divider: true },
     { id: 'add', icon: 'search', label: 'Search modules…', kbd: '⌘K', onClick: () => setShowLibrarySearch(true) },
   ]
 
+  /* mobile's foot; the rest of the tools are behind More */
+  const foot = [
+    { ...tools[0], label: 'Run' },
+    { id: 'left', icon: 'grid', label: 'Modules', onClick: () => setLeftOpen(true) },
+    { id: 'right', icon: 'table', label: 'Patch', onClick: () => setRightOpen(true) },
+    { id: 'output', icon: 'desktop-play', label: 'Output', lit: output, onClick: () => setOutput((v) => !v) },
+    { id: 'add', icon: 'search', label: 'Search', onClick: () => setShowLibrarySearch(true) },
+  ]
+
   return (
-    /* the docked shell is `h-full`: this box gives it the viewport's height */
-    <div className="h-dvh">
-    <EditorShell docked canvasBg="var(--kol-surface-primary)"
-      toolbar={<ToolRail tools={tools} />}
+    <WorkScreen title={findSaved(current)?.name ?? current ?? 'Rack'} tools={tools} foot={foot} onClose={closeRails}
       left={!displayHidden && leftOpen && (
         <RailModules
           side={rack.side}
@@ -142,8 +147,7 @@ function VideoModuloInner() {
             cableVisibility={cableVisibility} cableLocked={cableLocked} onCableLocked={setCableLocked} output={output} />
         </div>
       <ModuleSearch side={rack.side} open={showLibrarySearch} onClose={() => setShowLibrarySearch(false)} rows={rack.rows} capacity={rack.caseHp} onAdd={rack.addModule} />
-    </EditorShell>
-    </div>
+    </WorkScreen>
   )
 }
 

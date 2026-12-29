@@ -1,4 +1,4 @@
-// The app's screens (plan 22): one list for the switcher, Home's rail, the phone's places bar, the command
+// The app's screens (plan 22): one list for the switcher, Home's rail, mobile's places bar, the command
 // overlay and the Alt keys. `home: true` is a place on Home: it stands beside Home's rail and has no switcher.
 export const SCREENS = [
   { path: '/', label: 'Home', icon: 'home-01', home: true },
@@ -12,6 +12,9 @@ export const SCREENS = [
 
 /* Home's own places that are not screens of their own: Saved and the search results */
 export const HOME_PLACES = ['/saved', '/search', '/settings']
+
+/* the working screens: on mobile each has a foot bar of its own in place of the places bar */
+export const OWN_FOOT = ['/create', '/rack', '/stage', '/field']
 
 export const screenOf = (pathname) => SCREENS.filter((s) => (s.path === '/' ? pathname === '/' : pathname === s.path || pathname.startsWith(`${s.path}/`)))[0] ?? null
 

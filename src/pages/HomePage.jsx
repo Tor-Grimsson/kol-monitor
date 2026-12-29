@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { BrowserTopBar, CatalogHome, CatalogFrame, CatalogSearch, WalkthroughPanel, WindowSignIn } from '@kolkrabbi/kol-shell'
+import { BrowserTopBar, CatalogHome, CatalogFrame, CatalogSearch, PhonePage, PhoneRow, WalkthroughPanel, WindowSignIn } from '@kolkrabbi/kol-shell'
 import { Button, FileTable, Menu, RailFile, formatSize, useModal } from '@kolkrabbi/kol-component'
 import { IconLoader } from '@kolkrabbi/kol-icons'
 import HomeRail from '../chassis/HomeRail.jsx'
@@ -11,6 +11,7 @@ import { Illustration } from '../walkthrough'
 import { useLibrary, addToLibrary, renameInLibrary, removeFromLibrary, editSaved, savedPath, toggleStar, useOpenedTimes } from '../hooks/useLibraryStore'
 import { MARKS, fileType, patchImages, typeTile } from './shipped'
 import { downloadPatch } from '../hooks/usePatchFile'
+import { importPatches } from '../hooks/importPatches'
 
 /**
  * HomePage — `/` and `/saved`. `useHomeProps()` is the DATA: the library's saves as files, every verb, and the
@@ -72,6 +73,7 @@ const saveFile = (item) => {
     fileType: fileType(item.kind, p),
     type: 'patches',
     tags: item.tags ?? [],
+    note: item.note,
     updatedAt: item.updatedAt ?? item.savedAt,
     createdAt: item.createdAt ?? item.savedAt,
     bytes: new Blob([JSON.stringify(p)]).size,
@@ -97,6 +99,7 @@ export const FILTER_GROUPS = [
    starters), sign-in only syncs it (user 2026-10-18). A new rack is Math or Raster, the two action buttons (plan 28, 6.2). */
 export function useHomeProps() {
   const navigate = useNavigate()
+  const modal = useModal()
   const library = useLibrary()
   /* ids AND save stamps: a picked cover or an added image (editSaved) re-stamps its save, so the card follows */
   const key = library.map((e) => `${e.id}:${e.savedAt}`).join()
@@ -137,8 +140,10 @@ export function useHomeProps() {
     onBack: (f, src) => editSaved(f.id, { back: src }),
     filterGroups: FILTER_GROUPS,
     actions: [
-      { id: 'math', label: 'Math Rack', onClick: () => navigate('/create?side=math') },
-      { id: 'raster', label: 'Raster Rack', onClick: () => navigate('/create?side=raster') },
+      /* patch files, Monitor's own and fxr's: one opens, several are listed under Saved */
+      { id: 'import', label: 'Import', icon: 'upload', onClick: async () => { const made = await importPatches(modal); if (made.length) navigate(made.length === 1 ? savedPath(made[0]) : '/saved') } },
+      { id: 'math', label: 'Math Rack', icon: MARKS.math.icon, onClick: () => navigate('/create?side=math') },
+      { id: 'raster', label: 'Raster Rack', icon: MARKS.raster.icon, onClick: () => navigate('/create?side=raster') },
     ],
   }
   return { home, walkthrough }
@@ -191,6 +196,9 @@ export default function HomePage({ view = 'recent' }) {
   const navigate = useNavigate()
   const modal = useModal()
   const { home, walkthrough } = useHomeProps()
+  const { phone } = useFrame()
+  /* on mobile Home is Start over Recents (KOL's `HomeSections`), and Start holds the three presses the top bar has elsewhere */
+  const start = phone && view === 'recent'
   const [selected, setSelected] = useState(() => new Set())
   const [menu, setMenu] = useState(null)
   const [fileId, setFileId] = useState(null)
@@ -225,7 +233,8 @@ export default function HomePage({ view = 'recent' }) {
     <HomeFrame walkthrough={walkthrough}>
       <CatalogHome
         topBar={<BrowserTopBar nav={nav(navigate)} crumbs={[view === 'recent' ? 'Recents' : 'Saved']}
-          actions={home.actions.map((a) => <Button key={a.id} size="md" radius="full" onClick={a.onClick} data-create-pill={a.id}>{a.label}</Button>)} />}
+          actions={!start && home.actions.map((a) => <Button key={a.id} size="md" radius={phone ? undefined : 'full'} onClick={a.onClick} data-create-pill={a.id}>{a.label}</Button>)} />}
+        sections={start ? [{ title: 'Start', presses: home.actions }] : undefined}
         listTop
         controls={controls}
         view={layout}
@@ -259,16 +268,27 @@ export default function HomePage({ view = 'recent' }) {
   )
 }
 
+/* a result on mobile is the row the Library draws: its tile, its name over its kind */
+const rowsOf = (openItem) => (items) => (
+  <div className="flex flex-col">
+    {items.map((i) => <PhoneRow key={i.id} title={i.title} sub={i.kind} onClick={() => openItem(i)} lead={i.type ? typeTile(i.type) : <span className="flex text-oq-64"><IconLoader name={i.icon} size={24} /></span>} />)}
+  </div>
+)
+
 /* SEARCH RESULTS, a place on Home (plan 22, 4.1): the one model's results in the canvas */
 export function SearchPage() {
   const navigate = useNavigate()
-  const { find, openItem } = useFrame()
+  const { find, openItem, phone } = useFrame()
   useLocation()
+  const results = (
+    <CatalogSearch {...find.results} defaultView="list" onOpen={openItem} flow={phone} listing={phone ? rowsOf(openItem) : undefined}
+      columns={[{ header: 'Name', render: (i) => i.title }, { header: 'Kind', render: (i) => i.kind }]} />
+  )
+  if (phone) return <div className="fixed inset-0 bg-surface-secondary"><PhonePage title="Search results">{results}</PhonePage></div>
   return (
     <HomeFrame>
       <BrowserTopBar nav={nav(navigate)} crumbs={['Search results']} />
-      <CatalogSearch {...find.results} defaultView="list" onOpen={openItem}
-        columns={[{ header: 'Name', render: (i) => i.title }, { header: 'Kind', render: (i) => i.kind }]} />
+      {results}
     </HomeFrame>
   )
 }

@@ -22,7 +22,7 @@ import { stages, STAGE_KEYS, cvConnections, STAGE_OUT_ID, STAGE_CV_ID } from '..
 import { MODULE_DEFS } from '../modules/registry'
 import { isSavedId, findSaved, addToLibrary, useOpened } from '../hooks/useLibraryStore'
 import { snapshotPatch } from '../hooks/usePatchFile'
-import { Button, EditorShell, LabeledControl, LabeledControlSection, NavRow, PatchTable, Rail, RailHeader, Switch, useRailKey } from '@kolkrabbi/kol-component'
+import { Button, LabeledControl, LabeledControlSection, NavRow, PatchTable, Rail, RailHeader, Switch, useRailKey } from '@kolkrabbi/kol-component'
 import { ThemeToggle } from '@kolkrabbi/kol-framework'
 import StageCanvas from '../stage/StageCanvas.jsx'
 import StageParams, { MarkList } from '../stage/StageParams.jsx'
@@ -30,14 +30,13 @@ import StageDock from '../stage/StageDock.jsx'
 import StageMonitor from '../stage/StageMonitor.jsx'
 import FpsChip from '../components/FpsChip.jsx'
 import { RailModules } from '../chassis/Rails.jsx'
-import { ToolRail } from '@kolkrabbi/kol-shell'
+import WorkScreen from '../chassis/WorkScreen.jsx'
 import { useRailsOpen } from '../chassis/useRailsOpen.js'
 import { toggleTransport } from '../hooks/transport.js'
 import PatchCableOverlay from '../modules/utility/PatchCableOverlay.jsx'
 import LabeledJack from '../modules/parametric/LabeledJack'
 import { usePanZoom } from '../stage/usePanZoom'
-import { useNarrow } from '../hooks/useNarrow.js'
-import { FloatingEdges } from '@kolkrabbi/kol-component'
+import { FloatingEdges, useMobile } from '@kolkrabbi/kol-component'
 import { useBoardFloating } from '../stage/useBoardFloating.js'
 import usePersistedState from '../hooks/usePersistedState'
 import { useDotGrid, setDotGrid, DOT_GRID_SIZE, DOT_GRID_IMAGE } from '../hooks/useDotGrid.js'
@@ -124,9 +123,8 @@ function StageView({ stageKey, stage }) {
   /* THE PHONE STAGE (2026-09-02): the video, the dock at a readable zoom, the faders,
      a Play button. The monitor (900px) and the faders (300px) are desk objects —
      fitting them shrank the whole board to a 0.07 stamp at 390. */
-  const narrow = useNarrow()
-  /* shut on a phone too, where they stack under the picture: the Stage has its own button for them there */
-  const { left: leftOpen, setLeft: setLeftOpen, right: rightOpen, setRight: setRightOpen } = useRailsOpen(false)
+  const narrow = useMobile()
+  const { left: leftOpen, setLeft: setLeftOpen, right: rightOpen, setRight: setRightOpen, close: closeRails } = useRailsOpen()
   /* each resizes from any edge or corner. The monitor and Stage CV take any shape unless the aspect is held; the module
      row is real modules, so it only grows and shrinks whole */
   const [keepAspect, setKeepAspect] = usePersistedState('stage-keep-aspect', true)
@@ -284,8 +282,14 @@ function StageView({ stageKey, stage }) {
     { id: 'patch', icon: 'table', label: 'Patch table', kbd: 'P', lit: showPatchTable && rightOpen, onClick: togglePatchTable },
     { id: 'cables', icon: `cable-${cableVisibility}`, label: 'Cable visibility', kbd: 'O', onClick: nextVis },
     { id: 'fps', icon: 'speedometer', label: 'Framerate', kbd: 'F', lit: showFps, onClick: () => setShowFps(v => !v) },
-    /* a phone has no keyboard, so its Rails open from here */
-    ...(narrow ? [{ id: 'settings', icon: 'settings-01', label: 'Stage settings', lit: rightOpen, onClick: () => { setLeftOpen(!rightOpen); setRightOpen(!rightOpen) } }] : []),
+  ]
+  /* mobile's foot; the rest of the tools are behind More */
+  const foot = [
+    { ...tools[0], label: 'Run' },
+    { id: 'stages', icon: 'video', label: 'Stages', onClick: () => { rack.setEditMode(false); setLeftOpen(true) } },
+    { id: 'edit', icon: 'edit', label: 'Modules', onClick: toggleEdit },
+    { id: 'patch', icon: 'table', label: 'Patch', onClick: togglePatchTable },
+    { id: 'settings', icon: 'settings-01', label: 'Settings', onClick: toggleSettings },
   ]
 
   /* WHERE YOU ARE: the stages, the open one lit; a saved stage is named in the header */
@@ -298,7 +302,7 @@ function StageView({ stageKey, stage }) {
   )
 
   const toggleRow = (label, checked, onChange, hint) => (
-    <LabeledControl label={label} align="end" labelWidth={120} hint={hint}>
+    <LabeledControl label={label} align="end" labelWidth={narrow ? 160 : 120} hint={hint}>
       <Switch size="xs" checked={checked} onChange={onChange} aria-label={label} />
     </LabeledControl>
   )
@@ -314,7 +318,7 @@ function StageView({ stageKey, stage }) {
   const settingsRail = (
     <Rail mode="docked" side="right" aria-label="Stage settings" header={<RailHeader docked title="Stage" />}>
       <LabeledControlSection variant="editor">
-        <LabeledControl label="Save" align="end" labelWidth={48}>
+        <LabeledControl label="Save" align="end" labelWidth={narrow ? 160 : 48}>
           <Button variant="primary" size="xs" onClick={saveStage}>Save to library</Button>
         </LabeledControl>
         {toggleRow('Modules', dockOpen, () => setDockOpen(v => !v))}
@@ -323,7 +327,7 @@ function StageView({ stageKey, stage }) {
         {toggleRow('Background video', bgVideo, () => setBgVideo(v => !v), 'V')}
         {toggleRow('Grid dots', dotGrid, () => setDotGrid(!dotGrid), 'G')}
         {toggleRow('Output only', outputOnly, () => setOutputOnly(v => !v), 'B')}
-        <LabeledControl label="Theme" align="end" labelWidth={48}>
+        <LabeledControl label="Theme" align="end" labelWidth={narrow ? 160 : 48}>
           <ThemeToggle fill="subtle" size="xs" />
         </LabeledControl>
       </LabeledControlSection>
@@ -334,10 +338,7 @@ function StageView({ stageKey, stage }) {
 
   return (
     <RenderControlProvider value={controlRef}>
-      {/* the docked shell is `h-full`: this box gives it the viewport's height */}
-      <div className="h-dvh">
-      <EditorShell docked canvasBg="var(--kol-surface-primary)"
-        toolbar={<ToolRail tools={tools} />}
+      <WorkScreen title={stage.label} tools={tools} foot={foot} onClose={closeRails}
         left={leftOpen && (editing ? (
           <RailModules
             modules={rack.workbench}
@@ -398,8 +399,7 @@ function StageView({ stageKey, stage }) {
           </div>
         </div>
       </div>
-      </EditorShell>
-      </div>
+      </WorkScreen>
     </RenderControlProvider>
   )
 }

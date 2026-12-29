@@ -2,7 +2,7 @@
  * modules and cables, and Load. */
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button } from '@kolkrabbi/kol-component'
+import { Button, Card } from '@kolkrabbi/kol-component'
 import { patches } from '../data/patches'
 import { MODULE_DEFS } from '../modules/registry'
 
@@ -17,16 +17,12 @@ export default function PatchBlock({ source }) {
   const mods = (patch.rows ?? []).flatMap((r) => r.modules ?? []).map((m) => MODULE_DEFS[m.type]).filter(Boolean)
   const labels = [...new Set(mods.filter((d) => d.category !== 'utility').map((d) => d.label))]
   return (
-    <section data-patch-block={id} className="my-4 flex gap-4 rounded-(--kol-radius-8) border border-(--kol-ui-line) bg-surface-secondary p-4 max-md:flex-col">
-      {picture && <img src={`/previews/patches/${id}.png`} alt="" onError={() => setPicture(false)} className="aspect-square w-40 shrink-0 rounded-(--kol-radius-4) object-cover" />}
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <span className="kol-md-eyebrow">{mods.length} modules, {patch.connections?.length ?? 0} cables</span>
-          <Button variant="grey" size="sm" onClick={() => navigate(`/rack/patch/${slug(id)}`)}>Load</Button>
-        </header>
-        {patch.description && <p className="m-0 text-fg-64">{patch.description}</p>}
-        {labels.length > 0 && <p className="m-0 text-fg-32">{labels.join(', ')}</p>}
-      </div>
-    </section>
+    <Card data-patch-block={id} size="sm" mediaLeft className="my-4"
+      media={picture ? <img src={`/previews/patches/${id}.png`} alt="" onError={() => setPicture(false)} /> : null}
+      description={`${mods.length} modules, ${patch.connections?.length ?? 0} cables`}
+      action={<Button variant="grey" size="sm" onClick={() => navigate(`/rack/patch/${slug(id)}`)}>Load</Button>}>
+      {patch.description && <p className="m-0">{patch.description}</p>}
+      {labels.length > 0 && <p className="m-0 mt-3 text-oq-64">{labels.join(', ')}</p>}
+    </Card>
   )
 }

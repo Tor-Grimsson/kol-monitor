@@ -1,5 +1,5 @@
 // usePatchFile — save/load rack state as JSON files
-import { migratePatch } from './migratePatch'
+import { readPatches } from './readPatch.js'
 
 /* THE PATCH, AS DATA — rows in left-to-right order with each module's offset and non-default state, the
    cables, the modules that are on. One shape for the file Export writes and the library Save keeps
@@ -42,29 +42,26 @@ export function downloadPatch(patch, name = patch.name || 'Untitled') {
   URL.revokeObjectURL(url)
 }
 
-/* resolves the patch, or null when no file was picked; REJECTS when the file is not a patch (bad JSON, or
-   neither rows nor connections) — so a caller can say so instead of silently doing nothing */
-export function loadPatchFile() {
-  return new Promise((resolve, reject) => {
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = '.json'
-    input.onchange = (e) => {
-      const file = e.target.files?.[0]
-      if (!file) return resolve(null)
-      const reader = new FileReader()
-      reader.onload = () => {
-        let patch
-        try {
-          patch = JSON.parse(reader.result)
-        } catch {
-          return reject(new Error('not-a-patch'))
-        }
-        if (!patch || (!patch.rows && !patch.connections)) return reject(new Error('not-a-patch'))
-        resolve(migratePatch(patch))
-      }
-      reader.readAsText(file)
-    }
-    input.click()
-  })
+/* the browser's file picker, for patch files: the files, or null when none was picked */
+export const pickPatchFiles = (multiple = false) => new Promise((resolve) => {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = '.json,application/json'
+  input.multiple = multiple
+  input.onchange = () => resolve(input.files?.length ? [...input.files] : null)
+  input.addEventListener('cancel', () => resolve(null))
+  input.click()
+})
+
+/* THE RACK'S IMPORT: resolves the one patch in the picked file, or null when there is none to load. It says why itself,
+   and what of the patch Monitor cannot read. A file of several patches goes in through Home (`importPatches.js`). */
+export async function loadPatchFile(modal) {
+  const [file] = await pickPatchFiles() ?? []
+  if (!file) return null
+  let found
+  try { found = readPatches(await file.text(), file.name) } catch (e) { await modal?.alert(e.message); return null }
+  const [patch] = found.patches
+  if (found.patches.length > 1 || found.bad.length || patch.versions.length) { await modal?.alert('That file holds more than one patch. Import it on Home.'); return null }
+  if (patch.notes.length) await modal?.alert(patch.notes.join('\n'))
+  return patch.data
 }

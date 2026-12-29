@@ -2,7 +2,6 @@
 // modules, the right Rail holds the view, the patch table and the presets, the dock holds the keys. The engine,
 // the registry, the routing and the render loop are the rack's, unchanged. kol-fxr's Monitor screen
 // (`src/monitor/rack/VideoModulo.jsx`) is the worked example of the chassis.
-import { EditorShell } from '@kolkrabbi/kol-component'
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { useParams } from 'react-router-dom'
 import usePersistedState from '../hooks/usePersistedState'
@@ -20,7 +19,7 @@ import ModuleSearch from '../rack/ModuleSearch.jsx'
 import FieldViewport from './FieldViewport.jsx'
 import { RailModules, RailRack } from '../chassis/Rails.jsx'
 import { useRailsOpen } from '../chassis/useRailsOpen.js'
-import { ToolRail } from '@kolkrabbi/kol-shell'
+import WorkScreen from '../chassis/WorkScreen.jsx'
 
 const nextVis = (v) => (v === 'on' ? 'off' : v === 'off' ? 'trans' : 'on')
 /* no case on the field: a row never fills, so the rail's Add always finds room */
@@ -33,7 +32,7 @@ export default function FieldPage() {
   const rack = useRack()
   const { modulesRef } = useModuleRegistry()
   /* `[` the left Rail, `]` the right Rail, `H` the right Rail (its rack key), `D` both */
-  const { left: leftOpen, right: rightOpen, setRight: setRightOpen } = useRailsOpen()
+  const { left: leftOpen, setLeft: setLeftOpen, right: rightOpen, setRight: setRightOpen, close: closeRails } = useRailsOpen()
   const [displayHidden, setDisplayHidden] = useState(false)
   const [viewLocked, setViewLocked] = useState(false)
   const viewLockedRef = useRef(false)
@@ -89,17 +88,23 @@ export default function FieldPage() {
     { id: 'lock', icon: 'lock', label: 'Lock', kbd: 'L', lit: viewLocked, onClick: () => setViewLocked((v) => { viewLockedRef.current = !v; return !v }) },
     { id: 'cables', icon: `cable-${cableVisibility}`, label: 'Cable visibility', kbd: 'O', onClick: () => setCableVisibility(nextVis) },
     { id: 'cablelock', icon: cableLocked ? 'cable-lock' : 'cable-unlock', label: 'Cable lock', kbd: 'C', lit: cableLocked, onClick: () => setCableLocked((v) => !v) },
-    { id: 'show', icon: displayHidden ? 'eye-off' : 'eye-on', label: 'Show', kbd: 'D', onClick: () => setDisplayHidden((v) => !v) },
+    { id: 'show', icon: displayHidden ? 'eye-off' : 'eye-on', label: 'Show', kbd: 'D', desk: true, onClick: () => setDisplayHidden((v) => !v) },
     { id: 'output', icon: 'desktop-play', label: 'Output in the corner', kbd: 'W', lit: output, onClick: () => setOutput((v) => !v) },
     { divider: true },
     { id: 'add', icon: 'search', label: 'Search modules…', kbd: '⌘K', onClick: () => setShowSearch(true) },
   ]
 
+  /* mobile's foot; the rest of the tools are behind More */
+  const foot = [
+    { ...tools[0], label: 'Run' },
+    { id: 'left', icon: 'grid', label: 'Modules', onClick: () => setLeftOpen(true) },
+    { id: 'right', icon: 'table', label: 'Patch', onClick: () => setRightOpen(true) },
+    { id: 'output', icon: 'desktop-play', label: 'Output', lit: output, onClick: () => setOutput((v) => !v) },
+    { id: 'add', icon: 'search', label: 'Search', onClick: () => setShowSearch(true) },
+  ]
+
   return (
-    /* the docked shell is `h-full`: this box gives it the viewport's height */
-    <div className="h-dvh">
-    <EditorShell docked canvasBg="var(--kol-surface-primary)"
-      toolbar={<ToolRail tools={tools} />}
+    <WorkScreen title={findSaved(current)?.name ?? current ?? 'Field'} tools={tools} foot={foot} onClose={closeRails}
       left={!displayHidden && leftOpen && (
         <RailModules
           side={rack.side}
@@ -132,7 +137,6 @@ export default function FieldPage() {
           cableVisibility={cableVisibility} cableLocked={cableLocked} onCableLocked={setCableLocked} output={output} />
       </div>
       <ModuleSearch side={rack.side} open={showSearch} onClose={() => setShowSearch(false)} rows={rack.rows} capacity={rack.caseHp} onAdd={rack.addModule} />
-    </EditorShell>
-    </div>
+    </WorkScreen>
   )
 }

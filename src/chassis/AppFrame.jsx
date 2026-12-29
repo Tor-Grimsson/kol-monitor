@@ -1,12 +1,12 @@
 // AppFrame — the app's one frame (plan 22 W1), the Chassis as kol-ds-ui documents it
 // (docs/documentation/04-compositions/29-chassis.md, "Building one" steps 5 and 6) and as its chess app builds it
 // (apps/chess/src/screens/Frame.jsx): the switcher left of every screen but Home, the mark's main menu, Settings
-// as a window with no address, the shortcuts overlay, the command overlay, and under 768 the places bar.
+// as a window with no address, the shortcuts overlay, the command overlay, and on mobile KOL's `PhoneLayout`.
 // Every part is KOL's; this file only wires Monitor's screens and settings into them.
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { CommandOverlay, MediaLibrary, Menu, RailSwitcher, useMediaQuery, useModal, VectorLoader } from '@kolkrabbi/kol-component'
-import { HubSettingsRail, PhoneNav } from '@kolkrabbi/kol-shell'
+import { CommandOverlay, MediaLibrary, Menu, RailSwitcher, useMobile, useModal, VectorLoader } from '@kolkrabbi/kol-component'
+import { HubSettingsRail, PhoneLayout } from '@kolkrabbi/kol-shell'
 import { useColors, useStyle } from '@kolkrabbi/kol-shell/src/style.js'
 import { headingId, useTheme } from '@kolkrabbi/kol-framework'
 import { useLibrarySession } from '../hooks/librarySync.js'
@@ -14,7 +14,7 @@ import { client as mediaClient } from '../hooks/useMediaLibrary.js'
 import { publishMediaPick } from '../hooks/mediaPick.js'
 import { useSettings, ABOUT, LINKS } from '../pages/SettingsPage.jsx'
 import { SHORTCUT_SECTIONS, shortcutRowsAt } from '../data/shortcuts.js'
-import { SCREENS, screenOf, onHome } from './screens.js'
+import { OWN_FOOT, SCREENS, screenOf, onHome } from './screens.js'
 import { useAppSearch } from './search.js'
 
 const MARK = <VectorLoader src="/svg/favicon.svg" size={18} />
@@ -59,7 +59,7 @@ export default function AppFrame() {
   }
   const menus = useRef([])
   const mark = useRef(null)
-  const narrow = useMediaQuery('(max-width: 767px)')
+  const narrow = useMobile()
 
   const atSettings = pathname === '/settings'
   const home = onHome(pathname)
@@ -116,7 +116,7 @@ export default function AppFrame() {
 
   return (
     <FrameContext.Provider value={frame}>
-      <div className="flex h-dvh max-md:flex-col" data-app-frame>
+      <div className="flex h-dvh" data-app-frame>
         {switcher && (
           <RailSwitcher ref={mark} mark={MARK} markOpen={menu} onMark={() => setMenu((o) => !o)} markLabel="Main menu"
             items={SCREENS.map((s) => ({ value: s.path, icon: s.icon, label: s.label }))}
@@ -132,12 +132,15 @@ export default function AppFrame() {
             ...(menus.current.length ? [menus.current] : []),
             [{ label: 'About', run: () => openSettings('about') }, { label: 'Shortcuts', shortcut: 'S', run: () => setKeys(true) }, { label: 'Settings…', shortcut: '⌘,', run: () => openSettings() }],
           ]} />
-        <div className="relative h-full min-h-0 min-w-0 flex-1" data-app-screen>
-          <Outlet />
-        </div>
-        {narrow && (
-          <PhoneNav ariaLabel="Places" currentPath={screen?.path ?? pathname} onNavigate={(to) => navigate(to)}
-            items={[...SCREENS.map((s) => ({ path: s.path, label: s.label, icon: s.icon })), { id: 'settings', label: 'Settings', icon: 'settings-01', onPress: () => openSettings() }]} />
+        {narrow ? (
+          <PhoneLayout nav={!OWN_FOOT.includes(screen?.path)} currentPath={screen?.path ?? (home ? '/' : pathname)} onNavigate={(to) => navigate(to)}
+            places={[...SCREENS.map((s) => ({ path: s.path, label: s.label, icon: s.icon })), { id: 'settings', label: 'Settings', icon: 'settings-01', onPress: () => openSettings() }]}>
+            <Outlet />
+          </PhoneLayout>
+        ) : (
+          <div className="relative h-full min-h-0 min-w-0 flex-1" data-app-screen>
+            <Outlet />
+          </div>
         )}
         <CommandOverlay open={command} onClose={closeCommand} query={query} onQueryChange={setQuery} results={results} suggestions={rows}
           onSelect={(row) => row.run?.()} placeholder="Go to, search patches and modules…" selectLabel="Open" />

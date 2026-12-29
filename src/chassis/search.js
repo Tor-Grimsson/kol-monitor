@@ -8,11 +8,11 @@ import { useLibrary } from '../hooks/useLibraryStore'
 import { useRack } from '../hooks/useRackContext.jsx'
 import { offers } from '../modules/sides.js'
 import { MODULE_DEFS } from '../modules/registry'
-import { SHIPPED_PATCHES, SHIPPED_STAGES } from '../pages/shipped'
+import { SHIPPED_PATCHES, SHIPPED_STAGES, dataOf, fileType } from '../pages/shipped'
 
 const by = (key) => (a, b) => String(a[key] ?? '').localeCompare(String(b[key] ?? ''), undefined, { numeric: true })
 
-const shipped = (list, kind, icon, to) => list.map((f) => ({ id: `${kind}:${f.src ?? f.id}`, title: f.name, kind, icon, keywords: f.tags ?? [], to: to(f) }))
+const shipped = (list, kind, icon, to) => list.map((f) => ({ id: `${kind}:${f.src ?? f.id}`, title: f.name, kind, icon, type: f.kind && fileType(f.kind, dataOf(f)), keywords: f.tags ?? [], to: to(f) }))
 const SHIPPED = [
   ...shipped(SHIPPED_PATCHES, 'Patch', 'nav-rack', (f) => `/library/patch/${f.src}`),
   ...shipped(SHIPPED_STAGES, 'Stage', 'video', (f) => `/stage/${f.src}`),
@@ -29,7 +29,7 @@ export function useAppSearch() {
   const side = /^\/(rack|create)(\/|$)/.test(pathname) ? rackSide : undefined
   const key = library.map((e) => `${e.id}:${e.name}`).join()
   const model = useMemo(() => {
-    const saved = library.map((e) => ({ id: `saved:${e.id}`, title: e.name, kind: 'Saved', icon: e.kind === 'stage' ? 'video' : 'nav-rack', keywords: e.tags ?? [], to: e.kind === 'stage' ? `/stage/${e.id}` : `/rack/patch/${e.id}` }))
+    const saved = library.map((e) => ({ id: `saved:${e.id}`, title: e.name, kind: 'Saved', icon: e.kind === 'stage' ? 'video' : 'nav-rack', type: fileType(e.kind, e.data), keywords: e.tags ?? [], to: e.kind === 'stage' ? `/stage/${e.id}` : `/rack/patch/${e.id}` }))
     return createSearch({
       given: 'Name',
       types: [

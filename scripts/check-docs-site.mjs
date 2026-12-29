@@ -161,8 +161,8 @@ say(after.at === '/docs/modules/perf' && after.top === 0 && !after.open.length, 
 await page.setViewport({ width: 1440, height: 1000 })
 /* plan 28, 5.17: the Library is the patches alone, and a module is reached in the docs from the search and the rack */
 await page.goto(`${base}/library`, { waitUntil: 'networkidle0' })
-const library = await page.evaluate(() => ({ tabs: document.querySelectorAll('[data-browser-main] [role=tab]').length, pictures: [...document.querySelectorAll('[data-browser-main] img')].map((i) => new URL(i.src).pathname) }))
-say(library.tabs === 0 && library.pictures.length > 0 && library.pictures.every((p) => /^\/previews\/(patches|racks)\//.test(p)), 'the Library has no tab row and only patches', library)
+const library = await page.evaluate(async () => { const m = await import('/src/pages/shipped.jsx'), ids = [...m.SHIPPED_PATCHES, ...m.SHIPPED_STAGES].map((f) => f.id); return { tabs: document.querySelectorAll('[data-browser-main] [role=tab]').length, files: [...document.querySelectorAll('[data-browser-main] [data-file-row]')].map((r) => r.dataset.fileRow), ids } })
+say(library.tabs === 0 && library.files.length > 0 && library.files.every((id) => library.ids.includes(id)), 'the Library has no tab row and only patches', library)
 await page.keyboard.down('Meta'); await page.keyboard.press('k'); await page.keyboard.up('Meta')
 await page.keyboard.type('waveshaper', { delay: 20 })
 await new Promise((r) => setTimeout(r, 800))

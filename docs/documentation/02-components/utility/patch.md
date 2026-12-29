@@ -2,7 +2,7 @@
 title: Patch
 type: reference
 status: active
-updated: 2026-12-28
+updated: 2026-12-29
 description: Save/load/clear patch presets, and export/import patch files.
 aliases:
   - patch
@@ -13,6 +13,7 @@ sources:
   - src/modules/utility/PatchModule.jsx
 related:
   - "[[../utility|Utility components]]"
+  - "[[../../05-patches/patch-files|Patch files]]"
 ---
 
 # Patch
@@ -40,7 +41,7 @@ patch
 
 **File tab:**
 - `Export` — downloads the patch as `monitor-<name>-<date>.json` (`savePatchFile`)
-- `Import` — loads a `.json` patch file (`loadPatchFile`): name, description, rows and connections
+- `Import` — puts a `.json` patch file on the rack (`loadPatchFile`): name, description, rows and connections. It makes no save, so a cover in the file is not kept. To bring in a save with its cover, or several, use Import on Home: [[../../05-patches/patch-files|Patch files]]
 
 ## How it works
 

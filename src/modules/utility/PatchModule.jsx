@@ -84,8 +84,7 @@ function PatchModuleLive() {
   }
 
   const handleImport = async () => {
-    let patch
-    try { patch = await loadPatchFile() } catch { await modal?.alert("That file isn't a Monitor patch."); return }
+    const patch = await loadPatchFile(modal)
     if (!patch) return
     if (patch.name) sessionStorage.setItem('caseName', JSON.stringify(patch.name))
     if (patch.description) sessionStorage.setItem('caseDescription', JSON.stringify(patch.description))

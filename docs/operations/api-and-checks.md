@@ -2,7 +2,7 @@
 title: api-and-checks
 type: reference
 status: active
-updated: 2026-10-22
+updated: 2026-12-29
 verified: 2026-10-22
 description: The kol-monitor-api Worker (D1 library sync) and the repo's check, icon and profiling scripts.
 aliases:
@@ -21,6 +21,7 @@ sources:
   - scripts/check-stages.js
   - scripts/check-module-inks.mjs
   - scripts/check-library-merge.mjs
+  - scripts/check-fxr-patches.mjs
   - scripts/generate-icons.mjs
   - scripts/capture-perf.js
   - scripts/check-drawsignal-alpha.mjs
@@ -48,6 +49,7 @@ The library API Worker and the small scripts beside the capture tools. The scrip
 | `pnpm check:stages` | Asserts every port named in `src/data/stages.js` exists on its module. Exits 1 on a bad port. |
 | `pnpm check:inks` | Counts raw colour literals in `src/modules`, split into chrome (themed panel) and canvas (exempt). `--list` prints each chrome hit as `file:line`. |
 | `pnpm check:library-merge` | Assert check on the sign-in merge (local vs remote saves, tombstones, newest wins). |
+| `pnpm check:fxr-patches` | A patch saved in kol-fxr opens here whole: every module, port, value, cable and cover, Raster's six modes, older versions, and what cannot be read is said. Runs on `scripts/check-fxr-patches.json`, taken from kol-fxr's code on 2026-12-29. |
 | `pnpm icons` | Regenerates touch icons, the maskable icon and the OG images from `public/touch-icons/apple-touch-icon-dark.svg` and `public/svg/wordmark.svg`. |
 | `pnpm exec node scripts/capture-perf.js [--patch <name>] [--seconds 3]` | CPU-profiles a rack patch via Puppeteer + CDP Profiler. Needs `pnpm build` first. |
 | `node scripts/check-drawsignal-alpha.mjs` | Mock Canvas2D check of the drawSignal `globalAlpha` discipline. Silent exit 0 on pass. |
@@ -98,6 +100,7 @@ Done 2026-10-15. Kept for a rebuild, from the `api/wrangler.toml` header:
 | `check:stages` | stdout only; exit code 0/1 |
 | `check:inks` | stdout only. Ledger: `.kol/llm-plan/12-module-inks-audit.md`. |
 | `check:library-merge` | stdout only |
+| `check:fxr-patches` | stdout only |
 | `icons` | `public/touch-icons/{apple-touch-icon-dark,icon-192,icon-512,icon-512-maskable}.png`, `public/og/` |
 | `capture-perf.js` | `a_torg/performance/capture-<patch>-<ts>.json` + stdout summary. Uses `vite preview` on port 5180. |
 | `check-drawsignal-alpha.mjs` | stdout only; throws on failure |

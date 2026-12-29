@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom'
-import { Button, ControlGroup, ControlSlider, EditorShell, Input, LabeledControl, LabeledControlSection, MODULE_DRAG, Rail, RailHeader } from '@kolkrabbi/kol-component'
+import { Button, ControlGroup, ControlSlider, Input, LabeledControl, LabeledControlSection, MODULE_DRAG, Rail, RailHeader } from '@kolkrabbi/kol-component'
 import { MODULE_DEFS } from '../modules/registry'
 import { SIDE_WORDS, sideOf } from '../modules/sides.js'
 import { RailModules } from '../chassis/Rails.jsx'
-import { ToolRail } from '@kolkrabbi/kol-shell'
+import WorkScreen from '../chassis/WorkScreen.jsx'
 import { useRailsOpen } from '../chassis/useRailsOpen.js'
 import RackViewport from '../rack/RackViewport.jsx'
 import ModuleSearch, { findCompatibleRow } from '../rack/ModuleSearch.jsx'
@@ -28,7 +28,7 @@ export default function CreatePage() {
   const navigate = useNavigate()
   const [caseName, setCaseName] = usePersistedState('caseName', 'Untitled')
   const [caseDescription, setCaseDescription] = usePersistedState('caseDescription', 'Design a new case')
-  const { left, right } = useRailsOpen()
+  const { left, setLeft, right, setRight, close: closeRails } = useRailsOpen()
   const [showCase, setShowCase] = useState(true)
   const [showSearch, setShowSearch] = useState(false)
 
@@ -96,11 +96,16 @@ export default function CreatePage() {
     { id: 'add', icon: 'search', label: 'Search modules…', kbd: '⌘K', onClick: () => setShowSearch(true) },
   ]
 
+  /* mobile's foot; the rest of the tools are behind More */
+  const foot = [
+    { ...tools[0], label: 'Run' },
+    { id: 'left', icon: 'grid', label: 'Modules', onClick: () => setLeft(true) },
+    { id: 'right', icon: 'settings-01', label: 'Case', onClick: () => setRight(true) },
+    { id: 'add', icon: 'search', label: 'Search', onClick: () => setShowSearch(true) },
+  ]
+
   return (
-    /* the docked shell is `h-full`: this box gives it the viewport's height */
-    <div className="h-dvh">
-      <EditorShell docked canvasBg="var(--kol-surface-primary)"
-        toolbar={<ToolRail tools={tools} />}
+      <WorkScreen title={caseName} tools={tools} foot={foot} onClose={closeRails}
         left={left && (
           <RailModules
             side={rack.side}
@@ -165,7 +170,6 @@ export default function CreatePage() {
             {showCase && <RackViewport editMode={false} onZoomChange={onZoomChange} zoomSetterRef={zoomSetterRef} />}
           </div>
         <ModuleSearch side={rack.side} open={showSearch} onClose={() => setShowSearch(false)} rows={rows} capacity={rack.caseHp} onAdd={rack.addModule} />
-      </EditorShell>
-    </div>
+      </WorkScreen>
   )
 }
